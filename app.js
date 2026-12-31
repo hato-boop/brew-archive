@@ -8,10 +8,15 @@ const esc = s => String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&
 const uid = ()=> "id"+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const LS_KEY = "brewArchive.v1";
 
+function daysAgoStr(n){
+  const d=new Date(); d.setDate(d.getDate()-n);
+  const p=x=>String(x).padStart(2,"0");
+  return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());
+}
 function seedBeans(){
   return [
-    {id:"seed-ethiopia",name:"エチオピア イルガチェフェ",roaster:"サンプルロースター",origin:"エチオピア",variety:"エチオピア原種",process:"ウォッシュド",roast:1,scores:[5,4,1,2,5],date:"",memo:"ジャスミンと桃。浅煎りの華やかさ。"},
-    {id:"seed-brazil",name:"ブラジル セラード",roaster:"サンプルロースター",origin:"ブラジル",variety:"カトゥアイ",process:"ナチュラル",roast:5,scores:[2,4,3,4,3],date:"",memo:"ナッツとチョコ。中深煎りの甘み。"}
+    {id:"seed-ethiopia",name:"エチオピア イルガチェフェ",roaster:"サンプルロースター",origin:"エチオピア",variety:"エチオピア原種",process:"ウォッシュド",roast:1,scores:[5,4,1,2,5],date:daysAgoStr(5),roastDate:daysAgoStr(5),cleanTags:["シングルオリジン","高標高（1,600m+）"],qualityMemo:"",memo:"ジャスミンと桃。浅煎りの華やかさ。"},
+    {id:"seed-brazil",name:"ブラジル セラード",roaster:"サンプルロースター",origin:"ブラジル",variety:"カトゥアイ",process:"ナチュラル",roast:5,scores:[2,4,3,4,3],date:daysAgoStr(18),roastDate:daysAgoStr(18),cleanTags:["シングルオリジン"],qualityMemo:"",memo:"ナッツとチョコ。中深煎りの甘み。"}
   ];
 }
 function seedNotes(){
@@ -40,6 +45,7 @@ if(!store || !Array.isArray(store.beans) || !Array.isArray(store.logs)){
 if(!store.cutoffSettings) store.cutoffSettings={...DEFAULT_CUTOFF};
 store.cutoffSettings=sanitizeCutoff(store.cutoffSettings);
 if(!Array.isArray(store.futureNotes)){ store.futureNotes=seedNotes(); save(); }
+if(typeof store.sound!=="boolean"){ store.sound=true; save(); }
 function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }catch(e){} }
 
 const state = {
@@ -50,7 +56,7 @@ const state = {
   brewRecipe:"basic", dose:15, ratio:15, taste46:"sweet", brewBean:"", brewMemo:"", adjustSelected:null,
   waterOpen:false, brewCondition:null,
   brewFeedback:{drankAt:"",focus:"",gut:"",sleep:"未記録"},
-  timer:{elapsed:0, running:false, startedAt:0, base:0, raf:0},
+  timer:{elapsed:0, running:false, startedAt:0, base:0, raf:0, beeped:{}},
   diag:{step:0, answers:[], result:null, pending:false},
   labSub:"diag", noteQuery:"", noteTag:"すべて", editingNote:null,
   editingLog:null, logDraft:null,
@@ -77,6 +83,83 @@ $("#themeToggle").addEventListener("click", ()=>{
 $$(".bottom-nav button").forEach(b=> b.addEventListener("click", ()=>{
   state.tab = b.dataset.tab; window.scrollTo(0,0); render();
 }));
+const miniTimerBtn=$("#miniTimer");
+if(miniTimerBtn) miniTimerBtn.addEventListener("click", ()=>{
+  state.tab="brew"; window.scrollTo(0,0); render();
+});
+/* 2. 他タブ表示中のミニタイマーバッジ */
+function updateMiniTimer(){
+  const btn=$("#miniTimer"); if(!btn) return;
+  const show=state.tab!=="brew"&&(state.timer.running||state.timer.elapsed>0);
+  btn.hidden=!show;
+  if(show){
+    btn.classList.toggle("paused",!state.timer.running);
+    const t=$("#miniTimerTime"); if(t) t.textContent=fmtTime(state.timer.elapsed);
+    const d=$("#miniTimerDot"); if(d) d.textContent=state.timer.running?"●":"○";
+  }
+}
+/* 1a. Screen Wake Lock（非対応・拒否時は黙ってフォールバック） */
+let wakeLock=null;
+function updateWakeIndicator(){
+  const el=$("#wakeIndicator"); if(el) el.hidden=!wakeLock;
+}
+async function requestWakeLock(){
+  if(!state.timer.running||wakeLock) return;
+  try{
+    if(navigator.wakeLock&&navigator.wakeLock.request){
+      wakeLock=await navigator.wakeLock.request("screen");
+      if(wakeLock&&wakeLock.addEventListener)
+        wakeLock.addEventListener("release",()=>{ wakeLock=null; updateWakeIndicator(); });
+      if(!state.timer.running) releaseWakeLock();
+    }
+  }catch(e){ wakeLock=null; }
+  updateWakeIndicator();
+}
+function releaseWakeLock(){
+  const wl=wakeLock; wakeLock=null; updateWakeIndicator();
+  if(wl){ try{ const p=wl.release&&wl.release(); if(p&&p.catch) p.catch(()=>{}); }catch(e){} }
+}
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState==="visible"&&state.timer.running) requestWakeLock();
+});
+/* 1b. Web Audioステップ通知 */
+let audioCtx=null;
+function ensureAudio(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return null;
+    if(!audioCtx) audioCtx=new AC();
+    if(audioCtx.state==="suspended"&&audioCtx.resume) audioCtx.resume().catch(()=>{});
+    return audioCtx;
+  }catch(e){ return null; }
+}
+function beep(freq,delay,dur){
+  const ctx=audioCtx; if(!ctx) return;
+  try{
+    const t0=ctx.currentTime+delay;
+    const osc=ctx.createOscillator(), gain=ctx.createGain();
+    osc.type="sine"; osc.frequency.value=freq;
+    gain.gain.setValueAtTime(0.0001,t0);
+    gain.gain.exponentialRampToValueAtTime(0.18,t0+0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(t0); osc.stop(t0+dur+0.05);
+  }catch(e){}
+}
+function playStepBeep(isFinal){
+  if(!store.sound||!ensureAudio()) return;
+  if(isFinal){ beep(1046,0,0.16); beep(1318,0.2,0.24); }
+  else beep(880,0,0.16);
+}
+function checkStepBeeps(steps,elapsed){
+  steps.forEach((s,i)=>{
+    if(elapsed>=s.time&&!state.timer.beeped[i]){
+      state.timer.beeped[i]=true;
+      /* 直前に到達したステップだけ鳴らす（復帰時の過去分は鳴らさない） */
+      if(elapsed-s.time<1.5) playStepBeep(i===steps.length-1);
+    }
+  });
+}
 
 /* ---------- shared components ---------- */
 function bars(scores, labels){
@@ -386,6 +469,7 @@ function renderBeans(){
         ${b.qualityMemo?`<p class="muted" style="margin:0 0 6px">鮮度・品質メモ：${esc(b.qualityMemo)}</p>`:""}
         ${bars(b.scores,D.axes)}
         <div class="btn-row">
+          <button type="button" class="btn primary" data-brew-bean="${b.id}">この豆で淹れる</button>
           <button type="button" class="btn" data-edit-bean="${b.id}">編集</button>
           <button type="button" class="btn danger" data-delete-bean="${b.id}">削除</button>
         </div></article>`;}).join("") || `<p class="muted">該当する豆がありません。下のフォームから登録できます。</p>`}
@@ -420,6 +504,17 @@ function bindBeans(){
     const pos=search.selectionStart; render();
     const s2=$("#beanSearch"); if(s2){s2.focus(); try{s2.setSelectionRange(pos,pos);}catch(e){}}
   });
+  $$("[data-brew-bean]").forEach(b=>b.addEventListener("click",()=>{
+    const bean=store.beans.find(x=>x.id===b.dataset.brewBean);
+    if(!bean) return;
+    state.brewBean=bean.id;
+    /* 浅煎り〜中浅煎り（焙煎度0〜2）は浅煎りレシピ、それ以外は基本バランス */
+    state.brewRecipe=(Number(bean.roast)||0)<=2?"light":"basic";
+    const r=D.recipes.find(x=>x.id===state.brewRecipe);
+    if(r) state.ratio=r.ratio;
+    state.tab="brew"; window.scrollTo(0,0); render();
+    toast(`「${bean.name}」を抽出ラボにセットしました`);
+  }));
   $$("[data-edit-bean]").forEach(b=>b.addEventListener("click",()=>{
     state.editingBean=b.dataset.editBean; render();
     const f=$("#beanForm"); if(f) f.scrollIntoView({behavior:"smooth"});
@@ -650,11 +745,13 @@ function renderBrew(){
     ${waterGuideHTML(recipe)}
   </section>
   <section class="card timer-card" aria-label="タイマー">
+    <div class="timer-status"><span class="wake-ind" id="wakeIndicator" ${wakeLock?"":"hidden"}>WAKE ON</span></div>
     <div class="timer-time" id="timerTime">${fmtTime(elapsed)}</div>
     <div class="timer-next" id="timerNext">${next?`次のステップ ${fmtTime(next.time)} まで あと ${fmtTime(next.time-elapsed)}`:"最終ステップです"}</div>
     <div class="btn-row" style="justify-content:center">
       <button type="button" class="btn primary" id="timerToggle">${state.timer.running?"一時停止":"スタート"}</button>
       <button type="button" class="btn" id="timerReset">リセット</button>
+      <button type="button" class="btn" id="soundToggle" aria-pressed="${store.sound}">音通知 ${store.sound?"ON":"OFF"}</button>
     </div>
   </section>
   <section aria-label="抽出ステップ" id="stepList">${stepsHTML(steps,cur,elapsed)}</section>
@@ -754,36 +851,46 @@ function timerLoop(){
     el.classList.toggle("active", i===cur);
     el.classList.toggle("done", i<cur);
   });
+  checkStepBeeps(steps,state.timer.elapsed);
+  updateMiniTimer();
   state.timer.raf=requestAnimationFrame(timerLoop);
 }
 function bindBrew(){
   $$("[data-recipe]").forEach(b=>b.addEventListener("click",()=>{
-    state.brewRecipe=b.dataset.recipe;
+    state.brewRecipe=b.dataset.recipe; state.timer.beeped={};
     const r=D.recipes.find(x=>x.id===state.brewRecipe);
     if(r) state.ratio=r.ratio;
     render();
   }));
-  $$("[data-taste46]").forEach(b=>b.addEventListener("click",()=>{state.taste46=b.dataset.taste46;render();}));
+  $$("[data-taste46]").forEach(b=>b.addEventListener("click",()=>{state.taste46=b.dataset.taste46;state.timer.beeped={};render();}));
   const dose=$("#doseRange"), ratio=$("#ratioRange");
   if(dose) dose.addEventListener("input",()=>{state.dose=Number(dose.value);updateBrewCalc();});
   if(ratio) ratio.addEventListener("input",()=>{
     state.ratio=Math.round(Number(ratio.value)*10)/10; updateBrewCalc();
   });
-  const toggle=$("#timerToggle"), reset=$("#timerReset");
+  const toggle=$("#timerToggle"), reset=$("#timerReset"), soundBtn=$("#soundToggle");
   if(toggle) toggle.addEventListener("click",()=>{
     if(state.timer.running){
       state.timer.elapsed=state.timer.base+(Date.now()-state.timer.startedAt)/1000;
       state.timer.base=state.timer.elapsed; state.timer.running=false; stopTimerLoop();
+      releaseWakeLock();
     }else{
+      ensureAudio(); /* ユーザー操作の中で初期化しiOSでも鳴らす */
       state.timer.base=state.timer.elapsed; state.timer.startedAt=Date.now();
       state.timer.running=true;
+      requestWakeLock();
     }
     render();
-    if(state.timer.running) timerLoop();
+    if(state.timer.running){ stopTimerLoop(); timerLoop(); }
   });
   if(reset) reset.addEventListener("click",()=>{
-    state.timer.running=false; stopTimerLoop();
-    state.timer.elapsed=0; state.timer.base=0; render();
+    state.timer.running=false; stopTimerLoop(); releaseWakeLock();
+    state.timer.elapsed=0; state.timer.base=0; state.timer.beeped={}; render();
+  });
+  if(soundBtn) soundBtn.addEventListener("click",()=>{
+    store.sound=!store.sound; save();
+    if(store.sound) ensureAudio();
+    render();
   });
   $$("[data-adjust]").forEach(b=>b.addEventListener("click",()=>{
     state.adjustSelected=state.adjustSelected===b.dataset.adjust?null:b.dataset.adjust; render();
@@ -1016,9 +1123,9 @@ function renderLab(){
   </div>${body}`;
 }
 function exportJSON(){
-  return JSON.stringify({app:"BREW ARCHIVE",version:2,exportedAt:new Date().toISOString(),
+  return JSON.stringify({app:"BREW ARCHIVE",version:3,exportedAt:new Date().toISOString(),
     beans:store.beans,logs:store.logs,
-    cutoffSettings:store.cutoffSettings,futureNotes:store.futureNotes},null,2);
+    cutoffSettings:store.cutoffSettings,futureNotes:store.futureNotes,sound:store.sound},null,2);
 }
 function importJSON(text){
   let data;
@@ -1052,6 +1159,7 @@ function importJSON(text){
     inNotes.forEach(n=>{ if(noteIds.has(n.id)) n.id=uid(); store.futureNotes.push(n); });
   }
   if(hasCutoff) store.cutoffSettings=sanitizeCutoff(data.cutoffSettings);
+  if(typeof data.sound==="boolean") store.sound=data.sound;
   save(); toast(`読み込みました（豆${inBeans.length}件・ログ${inLogs.length}件・ノート${inNotes.length}件）`); render();
 }
 function bindLab(){
@@ -1209,6 +1317,7 @@ function render(){
   else if(state.tab==="chart"){ app.innerHTML=renderChart(); bindChart(); }
   else if(state.tab==="brew"){ app.innerHTML=renderBrew(); bindBrew(); }
   else { app.innerHTML=renderLab(); bindLab(); }
+  updateMiniTimer();
 }
 setInterval(()=>{
   if(state.tab!=="lab"||state.labSub!=="cutoff") return;
