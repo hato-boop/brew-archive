@@ -124,25 +124,28 @@ function originMatches(o){
   if(f==="フルーティー系"||f==="ナッツ・チョコ系") return o.type===f;
   return o.region===f;
 }
+/* ラベル配置：全角1文字=フォントサイズ分の幅＋縁取り4.5として
+   全ラベル・回帰線/赤道表示・ピン（選択時r=12）の矩形が
+   4単位以上離れるよう手作業で配置（密集する中米は上下に逃がす） */
 const MAP_LABEL={
-  guatemala:{dx:-16,dy:-2,anchor:"end"},
-  elsalvador:{dx:-8,dy:22,anchor:"end"},
-  costarica:{dx:-14,dy:32,anchor:"end"},
-  panama:{dx:16,dy:4,anchor:"start"},
-  jamaica:{dx:0,dy:-20,anchor:"middle"},
-  colombia:{dx:16,dy:24,anchor:"start"},
-  peru:{dx:-16,dy:8,anchor:"end"},
-  brazil:{dx:18,dy:8,anchor:"start"},
-  ethiopia:{dx:18,dy:-4,anchor:"start"},
-  kenya:{dx:18,dy:8,anchor:"start"},
-  rwanda:{dx:-18,dy:24,anchor:"end"},
-  yemen:{dx:18,dy:-8,anchor:"start"},
-  yunnan:{dx:0,dy:-20,anchor:"middle"},
-  vietnam:{dx:16,dy:6,anchor:"start"},
-  indonesia:{dx:0,dy:34,anchor:"middle"}
+  guatemala:{dx:-18,dy:-8,anchor:"end"},
+  elsalvador:{dx:-6,dy:30,anchor:"end"},
+  costarica:{dx:-16,dy:44,anchor:"end"},
+  panama:{dx:18,dy:-4,anchor:"start"},
+  jamaica:{dx:0,dy:-26,anchor:"middle"},
+  colombia:{dx:18,dy:14,anchor:"start"},
+  peru:{dx:-18,dy:6,anchor:"end"},
+  brazil:{dx:20,dy:8,anchor:"start"},
+  ethiopia:{dx:20,dy:10,anchor:"start"},
+  kenya:{dx:20,dy:-4,anchor:"start"},
+  rwanda:{dx:-20,dy:28,anchor:"end"},
+  yemen:{dx:20,dy:-10,anchor:"start"},
+  yunnan:{dx:0,dy:-24,anchor:"middle"},
+  vietnam:{dx:18,dy:6,anchor:"start"},
+  indonesia:{dx:0,dy:38,anchor:"middle"}
 };
 function mapSVG(){
-  const W=760,H=380;
+  const W=760,H=440;
   const X=lon=>(lon+140)/295*W, Y=lat=>(42-lat)/84*H;
   const beltTop=Y(25), beltBot=Y(-25), eq=Y(0);
   const polys=[
@@ -170,11 +173,11 @@ function mapSVG(){
       else shape=`<circle class="shape-stable" cx="${cx}" cy="${cy}" r="${r}"/>`;
     }
     const leader=Math.hypot(L.dx,L.dy)>20
-      ?`<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly-6}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".65"/>`:"";
+      ?`<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${L.dy>0?ly-19:ly+7}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".65"/>`:"";
     return `<g class="pin ${sel?"selected":""} ${match?"":"dim"}" data-origin="${o.id}" role="button" aria-label="${esc(o.name)}">
       <circle class="hit" cx="${cx}" cy="${cy}" r="34"/>
       ${leader}${shape}
-      <text x="${lx}" y="${ly}" text-anchor="${L.anchor}" font-size="17">${esc(o.name)}</text></g>`;
+      <text x="${lx}" y="${ly}" text-anchor="${L.anchor}" font-size="16.5">${esc(o.name)}</text></g>`;
   }).join("");
   return `<div class="svg-wrap"><svg class="map-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="コーヒーベルト世界地図">
     <rect x="0" y="${beltTop}" width="${W}" height="${beltBot-beltTop}" fill="rgba(217,119,6,.13)"/>
@@ -182,7 +185,7 @@ function mapSVG(){
     <line x1="0" y1="${beltTop}" x2="${W}" y2="${beltTop}" stroke="var(--amber2)" stroke-dasharray="6 5"/>
     <line x1="0" y1="${beltBot}" x2="${W}" y2="${beltBot}" stroke="var(--amber2)" stroke-dasharray="6 5"/>
     <line x1="0" y1="${eq}" x2="${W}" y2="${eq}" stroke="var(--amber)" stroke-width="1.4"/>
-    <text x="8" y="${beltTop+20}" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">+25° 北回帰線</text>
+    <text x="${W-8}" y="${beltTop+20}" text-anchor="end" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">+25° 北回帰線</text>
     <text x="${W-8}" y="${eq-8}" text-anchor="end" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">0° 赤道</text>
     <text x="8" y="${beltBot+20}" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">−25° 南回帰線　COFFEE BELT</text>
     ${pins}</svg></div>`;

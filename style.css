@@ -169,7 +169,7 @@ input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;hei
 input[type="range"]::-moz-range-track{height:6px;border-radius:999px;background:var(--soft);border:1px solid var(--line)}
 input[type="range"]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--amber);
   border:3px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.35)}
-.map-svg .pin text{font-size:17px;paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
+.map-svg .pin text{font-size:16.5px;paint-order:stroke;stroke:var(--card);stroke-width:4.5px;stroke-linejoin:round}
 .map-svg .pin.selected text{fill:var(--amber)}
 .tree-svg .pin text{font-size:16px;stroke:none}
 .pin .hit{fill:transparent;stroke:none}
