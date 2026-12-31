@@ -51,7 +51,7 @@ const state = {
   waterOpen:false, brewCondition:null,
   brewFeedback:{drankAt:"",focus:"",gut:"",sleep:"未記録"},
   timer:{elapsed:0, running:false, startedAt:0, base:0, raf:0},
-  diag:{step:0, answers:[], result:null},
+  diag:{step:0, answers:[], result:null, pending:false},
   labSub:"diag", noteQuery:"", noteTag:"すべて", editingNote:null,
   editingLog:null, logDraft:null,
   importMode:"merge"
@@ -60,6 +60,11 @@ const state = {
 function toast(msg){
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._h); toast._h = setTimeout(()=>t.classList.remove("show"), 2400);
+}
+function scrollIntoViewIfNeeded(el){
+  if(!el||!el.getBoundingClientRect) return;
+  const r=el.getBoundingClientRect();
+  if(r.top>window.innerHeight*0.72||r.bottom<70) el.scrollIntoView({behavior:"smooth",block:"start"});
 }
 function applyTheme(){
   document.documentElement.dataset.theme = store.theme === "dark" ? "dark" : "light";
@@ -103,7 +108,7 @@ function radarSVG(aScores, bScores, aName, bName){
     ${grid}${spokes}
     ${bScores?poly(bScores,"var(--blue)",true,"rgba(53,92,125,.14)"):""}
     ${poly(aScores,"var(--amber2)",false,"rgba(217,119,6,.18)")}
-    ${labels}</svg></div>`;
+    ${labels}<text x="${cx+12}" y="${cy-R+5}" font-size="11" fill="var(--sub)" font-family="var(--mono)">5</text></svg></div>`;
 }
 function fmtTime(sec){
   sec=Math.max(0,Math.round(sec));
@@ -119,11 +124,27 @@ function originMatches(o){
   if(f==="フルーティー系"||f==="ナッツ・チョコ系") return o.type===f;
   return o.region===f;
 }
+const MAP_LABEL={
+  guatemala:{dx:-16,dy:-2,anchor:"end"},
+  elsalvador:{dx:-8,dy:22,anchor:"end"},
+  costarica:{dx:-14,dy:32,anchor:"end"},
+  panama:{dx:16,dy:4,anchor:"start"},
+  jamaica:{dx:0,dy:-20,anchor:"middle"},
+  colombia:{dx:16,dy:24,anchor:"start"},
+  peru:{dx:-16,dy:8,anchor:"end"},
+  brazil:{dx:18,dy:8,anchor:"start"},
+  ethiopia:{dx:18,dy:-4,anchor:"start"},
+  kenya:{dx:18,dy:8,anchor:"start"},
+  rwanda:{dx:-18,dy:24,anchor:"end"},
+  yemen:{dx:18,dy:-8,anchor:"start"},
+  yunnan:{dx:0,dy:-20,anchor:"middle"},
+  vietnam:{dx:16,dy:6,anchor:"start"},
+  indonesia:{dx:0,dy:34,anchor:"middle"}
+};
 function mapSVG(){
-  const W=720,H=360;
-  const X=lon=>(lon+180)/360*W, Y=lat=>(62-lat)/124*H;
+  const W=760,H=380;
+  const X=lon=>(lon+140)/295*W, Y=lat=>(42-lat)/84*H;
   const beltTop=Y(25), beltBot=Y(-25), eq=Y(0);
-  // Simplified continent silhouettes (lon/lat polygons)
   const polys=[
     [[-168,66],[-140,70],[-125,72],[-110,68],[-95,69],[-85,66],[-80,62],[-78,58],[-65,50],[-60,46],[-70,42],[-74,39],[-76,35],[-81,31],[-81,26],[-84,30],[-89,30],[-94,29],[-97,26],[-97,22],[-94,18],[-90,21],[-87,21],[-86,16],[-83,9],[-79,9],[-83,15],[-90,14],[-95,16],[-102,18],[-105,20],[-110,24],[-114,29],[-117,33],[-122,37],[-124,46],[-130,56],[-150,60],[-165,60]],
     [[-79,9],[-72,12],[-64,10],[-52,5],[-44,-3],[-35,-8],[-39,-15],[-40,-22],[-48,-28],[-53,-34],[-58,-39],[-65,-41],[-65,-47],[-69,-52],[-71,-54],[-74,-50],[-73,-44],[-73,-37],[-71,-30],[-70,-20],[-70,-18],[-75,-15],[-77,-12],[-80,-5],[-80,1],[-77,4]],
@@ -133,34 +154,37 @@ function mapSVG(){
   ];
   const land=polys.map(p=>`<polygon points="${p.map(([lo,la])=>X(lo).toFixed(1)+","+Y(la).toFixed(1)).join(" ")}" fill="var(--soft)" stroke="var(--line)" stroke-width="1.5" stroke-linejoin="round"/>`).join("");
   let grid="";
-  for(let lon=-150;lon<=150;lon+=30) grid+=`<line x1="${X(lon)}" y1="0" x2="${X(lon)}" y2="${H}" stroke="var(--line)" stroke-width=".6" opacity=".55"/>`;
+  for(let lon=-120;lon<=150;lon+=30) grid+=`<line x1="${X(lon)}" y1="0" x2="${X(lon)}" y2="${H}" stroke="var(--line)" stroke-width=".6" opacity=".55"/>`;
   const future=state.mapLayer==="future";
-  const pins=D.origins.map(o=>{
+  const ordered=D.origins.slice().sort((a,b)=>(a.id===state.mapSelected?1:0)-(b.id===state.mapSelected?1:0));
+  const pins=ordered.map(o=>{
     const match=originMatches(o), sel=state.mapSelected===o.id;
-    const anchor = o.lon>95 ? "end" : (o.lon<-70 ? "start" : "middle");
-    const dx = anchor==="end" ? -12 : anchor==="start" ? 12 : 0;
-    const dy = (o.id==="rwanda"||o.id==="elsalvador"||o.id==="costarica") ? 20 : -13;
-    const cx=X(o.lon), cy=Y(o.lat), r=sel?11:9;
-    let shape=`<circle cx="${cx}" cy="${cy}" r="${sel?10:8}"/>`;
+    const L=MAP_LABEL[o.id]||{dx:0,dy:-18,anchor:"middle"};
+    const cx=X(o.lon), cy=Y(o.lat), r=sel?12:10;
+    const lx=cx+L.dx, ly=cy+L.dy;
+    let shape=`<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
     if(future && o.future2050){
       const st=o.future2050.status;
       if(st==="risk") shape=`<polygon class="shape-risk" points="${cx},${cy-r} ${cx-r},${cy+r*0.8} ${cx+r},${cy+r*0.8}"/>`;
       else if(st==="shift") shape=`<circle class="shape-shift" cx="${cx}" cy="${cy}" r="${r}"/><circle class="shape-shift" cx="${cx}" cy="${cy}" r="${r*0.45}"/>`;
       else shape=`<circle class="shape-stable" cx="${cx}" cy="${cy}" r="${r}"/>`;
     }
+    const leader=Math.hypot(L.dx,L.dy)>20
+      ?`<line x1="${cx}" y1="${cy}" x2="${lx}" y2="${ly-6}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="3 3" opacity=".65"/>`:"";
     return `<g class="pin ${sel?"selected":""} ${match?"":"dim"}" data-origin="${o.id}" role="button" aria-label="${esc(o.name)}">
-      ${shape}
-      <text x="${cx+dx}" y="${cy+dy}" text-anchor="${anchor}">${esc(o.name)}</text></g>`;
+      <circle class="hit" cx="${cx}" cy="${cy}" r="34"/>
+      ${leader}${shape}
+      <text x="${lx}" y="${ly}" text-anchor="${L.anchor}" font-size="17">${esc(o.name)}</text></g>`;
   }).join("");
-  return `<div class="svg-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="コーヒーベルト世界地図">
+  return `<div class="svg-wrap"><svg class="map-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="コーヒーベルト世界地図">
     <rect x="0" y="${beltTop}" width="${W}" height="${beltBot-beltTop}" fill="rgba(217,119,6,.13)"/>
     ${grid}${land}
     <line x1="0" y1="${beltTop}" x2="${W}" y2="${beltTop}" stroke="var(--amber2)" stroke-dasharray="6 5"/>
     <line x1="0" y1="${beltBot}" x2="${W}" y2="${beltBot}" stroke="var(--amber2)" stroke-dasharray="6 5"/>
     <line x1="0" y1="${eq}" x2="${W}" y2="${eq}" stroke="var(--amber)" stroke-width="1.4"/>
-    <text x="8" y="${beltTop-6}" font-size="12" fill="var(--amber)" font-family="var(--mono)">+25° 北回帰線</text>
-    <text x="8" y="${eq-6}" font-size="12" fill="var(--amber)" font-family="var(--mono)">0° 赤道</text>
-    <text x="8" y="${beltBot+18}" font-size="12" fill="var(--amber)" font-family="var(--mono)">−25° 南回帰線　COFFEE BELT</text>
+    <text x="8" y="${beltTop+20}" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">+25° 北回帰線</text>
+    <text x="${W-8}" y="${eq-8}" text-anchor="end" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">0° 赤道</text>
+    <text x="8" y="${beltBot+20}" font-size="13" fill="var(--amber)" font-family="var(--mono)" font-weight="700">−25° 南回帰線　COFFEE BELT</text>
     ${pins}</svg></div>`;
 }
 const FUTURE_LABEL={risk:"▲ リスク高（適地減少）",shift:"◎ 高標高・新興注目",stable:"○ 比較的安定・品種適応"};
@@ -179,14 +203,14 @@ function renderMap(){
     </div>
     ${mapSVG()}
     ${future?`<div class="legend">
-      <span><span class="badge risk">▲ risk</span>気候変動・適地減少リスク高</span>
-      <span><span class="badge shift">◎ shift</span>高標高・新興注目エリア</span>
-      <span><span class="badge stable">○ stable</span>比較的安定・品種適応</span>
+      <span><span class="badge risk">▲ risk</span>適地減少リスク高</span>
+      <span><span class="badge shift">◎ shift</span>高標高・新興注目</span>
+      <span><span class="badge stable">○ stable</span>比較的安定</span>
     </div>`:""}
     <p class="muted" style="margin:8px 0 0">表示中 ${list.length} 産地／全${D.origins.length}産地</p>
   </section>
   <div class="two-col">
-    <section class="card" aria-label="産地詳細">
+    <section class="card" id="mapDetail" aria-label="産地詳細">
       <h2>${esc(o.name)} <span class="muted" style="font-size:12px">${esc(o.en)}・${esc(o.region)}</span></h2>
       <p style="margin:0 0 6px">${esc(o.desc)}</p>
       <dl class="kv">
@@ -215,28 +239,38 @@ function renderMap(){
 function bindMap(){
   $$("[data-map-layer]").forEach(b=>b.addEventListener("click",()=>{state.mapLayer=b.dataset.mapLayer;render();}));
   $$("[data-map-filter]").forEach(b=>b.addEventListener("click",()=>{state.mapFilter=b.dataset.mapFilter;render();}));
-  $$("[data-origin]").forEach(el=>el.addEventListener("click",()=>{state.mapSelected=el.dataset.origin;render();}));
+  $$("[data-origin]").forEach(el=>el.addEventListener("click",()=>{
+    state.mapSelected=el.dataset.origin; render();
+    scrollIntoViewIfNeeded($("#mapDetail"));
+  }));
 }
 
 /* ---------- BEANS ---------- */
 function varietyTreeSVG(){
-  const W=720,H=430;
-  const pos={}; D.varieties.forEach(v=>pos[v.id]=[v.x/100*W, 36+v.y/100*(H-70)]);
+  const W=760,H=500;
+  const OVERRIDE={sl28:[34,42],pacus:[65,42],pacamara:[6,66],maragogipe:[25,66],
+    catuai:[46,66],mundonovo:[27,88],sidra:[52,88],catimor:[76,82],robusta:[88,94]};
+  const pos={};
+  D.varieties.forEach(v=>{
+    const [vx,vy]=OVERRIDE[v.id]||[v.x,v.y];
+    pos[v.id]=[40+vx/100*680, 36+vy/100*428];
+  });
   let lines="";
   D.varieties.forEach(v=>{
     if(v.parent && pos[v.parent]){
       const [x1,y1]=pos[v.parent],[x2,y2]=pos[v.id];
-      lines+=`<path d="M${x1} ${y1+16} C ${x1} ${(y1+y2)/2}, ${x2} ${(y1+y2)/2}, ${x2} ${y2-16}" fill="none" stroke="var(--amber2)" stroke-width="1.6" opacity=".75"/>`;
+      lines+=`<path d="M${x1} ${y1+22} C ${x1} ${(y1+y2)/2}, ${x2} ${(y1+y2)/2}, ${x2} ${y2-22}" fill="none" stroke="var(--amber2)" stroke-width="1.8" opacity=".75"/>`;
     }
   });
   const nodes=D.varieties.map(v=>{
     const [x,y]=pos[v.id], sel=state.varietySelected===v.id;
-    const w=Math.max(74, v.name.length*13+18);
+    const w=v.name.length*16+26;
     return `<g class="pin ${sel?"selected":""}" data-variety="${v.id}" role="button" aria-label="${esc(v.name)}">
-      <rect x="${x-w/2}" y="${y-17}" width="${w}" height="34" rx="17" fill="${sel?"var(--amber)":"var(--card)"}" stroke="var(--amber)" stroke-width="1.8"/>
-      <text x="${x}" y="${y+4}" text-anchor="middle" font-size="12.5" fill="${sel?"#FFF":"var(--text)"}">${esc(v.name)}</text></g>`;
+      <rect class="hit" x="${x-w/2}" y="${y-34}" width="${w}" height="68" fill="transparent"/>
+      <rect x="${x-w/2}" y="${y-22}" width="${w}" height="44" rx="22" fill="${sel?"var(--amber)":"var(--card)"}" stroke="var(--amber)" stroke-width="2"/>
+      <text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" fill="${sel?"#FFF":"var(--text)"}">${esc(v.name)}</text></g>`;
   }).join("");
-  return `<div class="svg-wrap"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="品種系統ツリー">${lines}${nodes}</svg></div>`;
+  return `<div class="svg-wrap"><svg class="tree-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="品種系統ツリー">${lines}${nodes}</svg></div>`;
 }
 const CLEAN_TAGS=["シングルオリジン","オーガニック","高標高（1,600m+）","トレーサブル","カビ毒対策・クリーン"];
 function freshness(roastDate, now){
@@ -295,17 +329,20 @@ function renderBeans(){
     const v=D.varieties.find(x=>x.id===state.varietySelected)||D.varieties[0];
     body=`<section class="card"><h2>品種系統ツリー</h2>
       <p class="muted">ティピカ系・ブルボン系・エチオピア原種を起点にした系統図。品種をタップすると詳細が出ます。</p>
-      ${varietyTreeSVG()}</section>
-      <section class="card"><h2>${esc(v.name)}</h2><p style="margin:0">${esc(v.desc)}</p>
+      ${varietyTreeSVG()}
+      <div class="chip-row" style="margin-top:10px" aria-label="品種を選ぶ">${D.varieties.map(x=>
+        `<button type="button" class="chip" data-variety="${x.id}" aria-pressed="${state.varietySelected===x.id}">${esc(x.name)}</button>`).join("")}</div>
+      </section>
+      <section class="card" id="varietyDetail"><h2>${esc(v.name)}</h2><p style="margin:0">${esc(v.desc)}</p>
       <dl class="kv"><dt>系統</dt><dd>${esc(v.line)}</dd><dt>風味</dt><dd>${esc(v.flavor)}</dd>
       <dt>栽培標高</dt><dd>${esc(v.alt)}</dd><dt>希少度</dt><dd>${esc(v.rarity)}</dd>
       <dt>代表産地</dt><dd>${esc(v.regions)}</dd></dl></section>`;
   }else if(sub==="process"){
-    body=D.processes.map(p=>`<section class="card">
+    body=`<div class="two-col">`+D.processes.map(p=>`<section class="card">
       <h2>${esc(p.name)} <span class="muted" style="font-size:12px">${esc(p.en)}</span></h2>
       <p style="margin:0 0 6px">${esc(p.desc)}</p>
       <p class="muted" style="font-family:var(--mono);font-size:12px">${esc(p.steps)}</p>
-      ${bars(p.metrics,D.processMetrics)}</section>`).join("");
+      ${bars(p.metrics,D.processMetrics)}</section>`).join("")+`</div>`;
   }else{
     const q=state.beanQuery.trim().toLowerCase();
     const beanDate=b=>{const t=Date.parse(b.roastDate||b.date||"");return isNaN(t)?null:t;};
@@ -328,8 +365,9 @@ function renderBeans(){
         <span class="muted" style="align-self:center">鮮度順：</span>
         <button type="button" class="chip" data-bean-sort="new" aria-pressed="${state.beanSort==="new"}">新しい順</button>
         <button type="button" class="chip" data-bean-sort="old" aria-pressed="${state.beanSort==="old"}">古い順</button>
+        <button type="button" class="btn primary" id="addBeanBtn" style="margin-left:auto">＋ マイ豆を登録</button>
       </div>
-      <section aria-label="マイ豆一覧">
+      <section class="two-col" aria-label="マイ豆一覧">
       ${beans.map(b=>{
         const fr=freshness(b.roastDate);
         const tags=Array.isArray(b.cleanTags)?b.cleanTags:[];
@@ -359,8 +397,19 @@ function renderBeans(){
     </div>${body}`;
 }
 function bindBeans(){
-  $$("[data-beans-sub]").forEach(b=>b.addEventListener("click",()=>{state.beansSub=b.dataset.beansSub;render();}));
-  $$("[data-variety]").forEach(el=>el.addEventListener("click",()=>{state.varietySelected=el.dataset.variety;render();}));
+  $$("[data-beans-sub]").forEach(b=>b.addEventListener("click",()=>{
+    state.beansSub=b.dataset.beansSub; window.scrollTo(0,0); render();
+  }));
+  $$("[data-variety]").forEach(el=>el.addEventListener("click",()=>{
+    state.varietySelected=el.dataset.variety; render();
+    scrollIntoViewIfNeeded($("#varietyDetail"));
+  }));
+  const addBtn=$("#addBeanBtn");
+  if(addBtn) addBtn.addEventListener("click",()=>{
+    state.editingBean=null; render();
+    const f=$("#beanForm");
+    if(f){ f.scrollIntoView({behavior:"smooth"}); const n=f.querySelector('input[name="name"]'); if(n) setTimeout(()=>n.focus(),350); }
+  });
   $$("[data-bean-sort]").forEach(b=>b.addEventListener("click",()=>{state.beanSort=b.dataset.beanSort;render();}));
   const search=$("#beanSearch");
   if(search) search.addEventListener("input",()=>{
@@ -437,6 +486,7 @@ function renderChart(){
     `<option value="${esc(o.value)}" ${o.value===val?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`;
   return `<h1>CHART｜フレーバー＆焙煎</h1>
   <p class="lead">5軸レーダーチャートで2銘柄を比較。産地データとマイ豆の両方から選べます。</p>
+  <div class="two-col">
   <section class="card">
     <div class="grid2">
       <label class="field"><span>対象A（実線・アンバー）</span>${selectHTML("chartA",A.value)}</label>
@@ -453,13 +503,19 @@ function renderChart(){
   </section>
   <section class="card">
     <h2>焙煎度スライダー</h2>
-    <div class="roast-preview">${beanSVG(roast.color)}
-      <div><div class="big-num">${state.roastIdx+1}. ${esc(roast.name)}</div>
+    <div id="roastDynamic">${roastDynamicHTML(state.roastIdx)}</div>
+    <input type="range" id="roastRange" min="0" max="7" step="1" value="${state.roastIdx}" aria-label="焙煎度">
+    <div class="roast-ticks" aria-hidden="true">
+      ${D.roasts.map((r,i)=>`<span class="${i===state.roastIdx?"on":""}">${esc(r.name)}</span>`).join("")}</div>
+  </section>
+  </div>`;
+}
+function roastDynamicHTML(idx){
+  const roast=D.roasts[idx];
+  return `<div class="roast-preview">${beanSVG(roast.color)}
+      <div><div class="big-num">${idx+1}. ${esc(roast.name)}</div>
       <div class="muted" style="font-family:var(--mono)">${esc(roast.en)} ROAST</div></div>
     </div>
-    <input type="range" id="roastRange" min="0" max="7" step="1" value="${state.roastIdx}" aria-label="焙煎度">
-    <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--sub)">
-      <span>ライト</span><span>ミディアム</span><span>シティ</span><span>イタリアン</span></div>
     <p style="margin:12px 0 4px">${esc(roast.desc)}</p>
     ${bars(roast.gauge,["酸味","甘み","苦味","ボディ"])}
     <dl class="kv">
@@ -467,8 +523,7 @@ function renderChart(){
       <dt>推奨挽き目</dt><dd>${esc(roast.grind)}</dd>
       <dt>抽出アプローチ</dt><dd>${esc(roast.approach)}</dd>
     </dl>
-    ${bioMetricHTML(state.roastIdx)}
-  </section>`;
+    ${bioMetricHTML(idx)}`;
 }
 const BIO={
   chlorogenic:[100,88,74,60,46,32,20,12],
@@ -483,9 +538,9 @@ function bioMetricHTML(idx){
     <span class="bar"><i style="width:${pct}%"></i></span><span class="num">${val}</span></div>`;
   return `<div class="bio-block">
     <h3>BIO-METRIC ESTIMATE（成分・負荷目安）</h3>
-    ${row("クロロゲン酸残存",BIO.chlorogenic[idx],BIO.chlorogenic[idx]+"%")}
+    ${row("クロロゲン酸",BIO.chlorogenic[idx],BIO.chlorogenic[idx]+"%")}
     <p class="bio-note">抗酸化ポリフェノールの残存目安（浅煎り＝100とした相対値）。焙煎が深いほど低下します。</p>
-    ${row("胃への刺激・重さ",BIO.stomach[idx]/5*100,BIO.stomach[idx]+"/5")}
+    ${row("胃への刺激",BIO.stomach[idx]/5*100,BIO.stomach[idx]+"/5")}
     <p class="bio-note">${stomachNote}</p>
     ${row("カフェイン体感",BIO.caffeine[idx],BIO.caffeine[idx])}
     <p class="bio-note">豆の重量あたりのカフェイン量は焙煎度で大きくは変わらないのが一般的な傾向です。深煎りは豆が軽くなるため、同じ体積（スプーン1杯）ではやや少なめになることがあります。体感は抽出量や体質で変わります。</p>
@@ -496,8 +551,12 @@ function bindChart(){
   const a=$("#chartA"),b=$("#chartB"),r=$("#roastRange");
   if(a) a.addEventListener("change",()=>{state.chartA=a.value;render();});
   if(b) b.addEventListener("change",()=>{state.chartB=b.value;render();});
-  if(r) r.addEventListener("input",()=>{state.roastIdx=Number(r.value);render();
-    const r2=$("#roastRange"); if(r2) r2.focus();});
+  if(r) r.addEventListener("input",()=>{
+    state.roastIdx=Number(r.value);
+    const dyn=$("#roastDynamic");
+    if(dyn) dyn.innerHTML=roastDynamicHTML(state.roastIdx);
+    $$(".roast-ticks span").forEach((s,i)=>s.classList.toggle("on",i===state.roastIdx));
+  });
 }
 
 /* ---------- BREW ---------- */
@@ -542,6 +601,23 @@ function currentStepIndex(steps,elapsed){
   steps.forEach((s,i)=>{ if(elapsed>=s.time) idx=i; });
   return idx;
 }
+function stepsHTML(steps,cur,elapsed){
+  return steps.map((s,i)=>`<div class="step ${i===cur&&elapsed>0?"active":""} ${i<cur?"done":""}" data-step="${i}">
+      <span class="t">${fmtTime(s.time)}</span>
+      <span><b>${esc(s.memo)}</b><small>注ぐ湯量 ${s.pour>0?"+":""}${s.pour}g</small></span>
+      <span class="amt">累計 ${s.cum}g</span>
+    </div>`).join("");
+}
+function updateBrewCalc(){
+  const {total,steps}=recipeSteps();
+  const cur=currentStepIndex(steps,state.timer.elapsed);
+  const dl=$("#doseLabel"), rl=$("#ratioLabel"), tw=$("#totalWater"), tn=$("#totalNote"), sl=$("#stepList");
+  if(dl) dl.textContent=state.dose+"g";
+  if(rl) rl.textContent="1:"+state.ratio;
+  if(tw) tw.textContent=total+"g";
+  if(tn) tn.textContent=`（豆 ${state.dose}g × 1:${state.ratio}）`;
+  if(sl) sl.innerHTML=stepsHTML(steps,cur,state.timer.elapsed);
+}
 function renderBrew(){
   const recipe=D.recipes.find(r=>r.id===state.brewRecipe)||D.recipes[0];
   const {total,steps}=recipeSteps();
@@ -561,16 +637,16 @@ function renderBrew(){
       <button type="button" class="chip" data-taste46="sweet" aria-pressed="${state.taste46==="sweet"}">甘み寄り</button>
       <button type="button" class="chip" data-taste46="acid" aria-pressed="${state.taste46==="acid"}">酸味寄り</button></div>`:""}
     <div class="grid2" style="margin-top:12px">
-      <label class="field"><span>豆の量：<b class="num">${state.dose}g</b>（10〜40g）</span>
+      <label class="field"><span>豆の量：<b class="num" id="doseLabel">${state.dose}g</b>（10〜40g）</span>
         <input type="range" id="doseRange" min="10" max="40" step="1" value="${state.dose}"></label>
-      <label class="field"><span>抽出比率：<b class="num">1:${state.ratio}</b>（1:14〜1:17）</span>
+      <label class="field"><span>抽出比率：<b class="num" id="ratioLabel">1:${state.ratio}</b>（1:14〜1:17）</span>
         <input type="range" id="ratioRange" min="14" max="17" step="0.1" value="${state.ratio}"></label>
     </div>
-    <p style="margin:4px 0 0">総湯量 <span class="big-num">${total}g</span>
-      <span class="muted">（豆 ${state.dose}g × 1:${state.ratio}）</span></p>
+    <p style="margin:4px 0 0">総湯量 <span class="big-num" id="totalWater">${total}g</span>
+      <span class="muted" id="totalNote">（豆 ${state.dose}g × 1:${state.ratio}）</span></p>
     ${waterGuideHTML(recipe)}
   </section>
-  <section class="card" aria-label="タイマー">
+  <section class="card timer-card" aria-label="タイマー">
     <div class="timer-time" id="timerTime">${fmtTime(elapsed)}</div>
     <div class="timer-next" id="timerNext">${next?`次のステップ ${fmtTime(next.time)} まで あと ${fmtTime(next.time-elapsed)}`:"最終ステップです"}</div>
     <div class="btn-row" style="justify-content:center">
@@ -578,13 +654,7 @@ function renderBrew(){
       <button type="button" class="btn" id="timerReset">リセット</button>
     </div>
   </section>
-  <section aria-label="抽出ステップ" id="stepList">
-    ${steps.map((s,i)=>`<div class="step ${i===cur&&elapsed>0?"active":""} ${elapsed>s.time&&i<cur?"done":""}" data-step="${i}">
-      <span class="t">${fmtTime(s.time)}</span>
-      <span><b>${esc(s.memo)}</b><small>注ぐ湯量 ${s.pour>0?"+":""}${s.pour}g</small></span>
-      <span class="amt">累計<br>${s.cum}g</span>
-    </div>`).join("")}
-  </section>
+  <section aria-label="抽出ステップ" id="stepList">${stepsHTML(steps,cur,elapsed)}</section>
   <section class="card">
     <h2>味調整ガイド（Adjust）</h2>
     <div class="chip-row">${D.adjust.map(a=>
@@ -692,10 +762,10 @@ function bindBrew(){
   }));
   $$("[data-taste46]").forEach(b=>b.addEventListener("click",()=>{state.taste46=b.dataset.taste46;render();}));
   const dose=$("#doseRange"), ratio=$("#ratioRange");
-  if(dose) dose.addEventListener("input",()=>{state.dose=Number(dose.value);render();
-    const d2=$("#doseRange"); if(d2)d2.focus();});
-  if(ratio) ratio.addEventListener("input",()=>{state.ratio=Math.round(Number(ratio.value)*10)/10;render();
-    const r2=$("#ratioRange"); if(r2)r2.focus();});
+  if(dose) dose.addEventListener("input",()=>{state.dose=Number(dose.value);updateBrewCalc();});
+  if(ratio) ratio.addEventListener("input",()=>{
+    state.ratio=Math.round(Number(ratio.value)*10)/10; updateBrewCalc();
+  });
   const toggle=$("#timerToggle"), reset=$("#timerReset");
   if(toggle) toggle.addEventListener("click",()=>{
     if(state.timer.running){
@@ -703,7 +773,7 @@ function bindBrew(){
       state.timer.base=state.timer.elapsed; state.timer.running=false; stopTimerLoop();
     }else{
       state.timer.base=state.timer.elapsed; state.timer.startedAt=Date.now();
-      state.timer.running=true; timerLoop();
+      state.timer.running=true;
     }
     render();
     if(state.timer.running) timerLoop();
@@ -747,8 +817,9 @@ function bindBrew(){
       gut:state.brewFeedback.gut||"",
       sleep:state.brewFeedback.sleep||"未記録"
     });
-    state.brewFeedback.drankAt="";
-    save(); toast("抽出ログに保存しました");
+    state.brewFeedback={drankAt:"",focus:"",gut:"",sleep:"未記録"};
+    state.brewMemo="";
+    save(); render(); toast("抽出ログに保存しました");
   });
 }
 
@@ -873,7 +944,7 @@ function renderLab(){
       </div>
     </section>
     <h2 style="margin:20px 0 10px">抽出ログ一覧（${store.logs.length}件）</h2>
-    ${logsHTML}`;
+    <div class="two-col">${logsHTML}</div>`;
   }else{
     const q=state.noteQuery.trim().toLowerCase();
     const notes=store.futureNotes
@@ -888,14 +959,14 @@ function renderLab(){
         <input type="search" id="noteSearch" value="${esc(state.noteQuery)}" placeholder="タイトル・本文で検索"></label>
       <div class="chip-row">${["すべて",...NOTE_TAGS].map(t=>
         `<button type="button" class="chip" data-note-tag="${esc(t)}" aria-pressed="${state.noteTag===t}">${esc(t)}</button>`).join("")}</div>
-      ${notes.map(n=>`<article class="card">
+      <div class="two-col">${notes.map(n=>`<article class="card">
         <h3>${esc(n.title)}</h3>
         <div><span class="badge">${esc(n.tag)}</span><span class="muted">${esc(n.date||"")}</span></div>
         <p style="margin:6px 0 0;white-space:pre-wrap">${esc(n.body)}</p>
         <div class="btn-row">
           <button type="button" class="btn" data-edit-note="${n.id}">編集</button>
           <button type="button" class="btn danger" data-delete-note="${n.id}">削除</button>
-        </div></article>`).join("")||`<p class="muted">該当するノートがありません。</p>`}
+        </div></article>`).join("")}</div>${notes.length?"":`<p class="muted">該当するノートがありません。</p>`}
       <form id="noteForm" class="card">
         <h2>${editing?"ノートを編集":"ノートを追加"}</h2>
         <label class="field"><span>タイトル *</span>
@@ -937,7 +1008,7 @@ function renderLab(){
   return `<h1>LAB｜好み診断＆ログ</h1>
   <p class="lead">今日の1杯診断、カフェイン・カットオフと体調ログ、知見アーカイブとバックアップ。</p>
   <div class="subtabs" role="tablist" aria-label="LABサブタブ">
-    ${[["diag","今日の1杯診断"],["cutoff","カットオフ＆ログ"],["notes","Future Notes / バックアップ"]].map(([id,label])=>
+    ${[["diag","今日の1杯診断"],["cutoff","カットオフ＆ログ"],["notes","ノート＆保存"]].map(([id,label])=>
       `<button type="button" data-lab-sub="${id}" aria-pressed="${sub===id}">${label}</button>`).join("")}
   </div>${body}`;
 }
@@ -981,7 +1052,9 @@ function importJSON(text){
   save(); toast(`読み込みました（豆${inBeans.length}件・ログ${inLogs.length}件・ノート${inNotes.length}件）`); render();
 }
 function bindLab(){
-  $$("[data-lab-sub]").forEach(b=>b.addEventListener("click",()=>{state.labSub=b.dataset.labSub;render();}));
+  $$("[data-lab-sub]").forEach(b=>b.addEventListener("click",()=>{
+    state.labSub=b.dataset.labSub; window.scrollTo(0,0); render();
+  }));
   const bedtime=$("#bedtimeInput");
   if(bedtime) bedtime.addEventListener("change",()=>{
     if(bedtime.value){ store.cutoffSettings={...sanitizeCutoff(store.cutoffSettings),bedtime:bedtime.value};
@@ -997,6 +1070,7 @@ function bindLab(){
     state.editingLog=l.id;
     state.logDraft={drankAt:l.drankAt||"",focus:l.focus||"",gut:l.gut||"",sleep:l.sleep||"未記録"};
     render();
+    scrollIntoViewIfNeeded($("#logDrankAt"));
   }));
   $$("[data-log-feedback]").forEach(b=>b.addEventListener("click",()=>{
     if(!state.logDraft) return;
@@ -1057,18 +1131,25 @@ function bindLab(){
     save(); render();
   });
   $$("[data-diag-option]").forEach(b=>b.addEventListener("click",()=>{
+    if(state.diag.pending) return;
+    state.diag.pending=true;
+    b.classList.add("selected");
+    $$("[data-diag-option]").forEach(x=>{ x.disabled=true; });
     state.diag.answers[state.diag.step]=Number(b.dataset.diagOption);
-    if(state.diag.step>=D.diagnosis.length-1){
-      state.diag.result=diagnose(state.diag.answers);
-    }else{
-      state.diag.step+=1;
-    }
-    render();
+    setTimeout(()=>{
+      state.diag.pending=false;
+      if(state.diag.step>=D.diagnosis.length-1){
+        state.diag.result=diagnose(state.diag.answers);
+      }else{
+        state.diag.step+=1;
+      }
+      render();
+    },240);
   }));
   const back=$("#diagBack");
   if(back) back.addEventListener("click",()=>{state.diag.step=Math.max(0,state.diag.step-1);render();});
   const restart=$("#diagRestart");
-  if(restart) restart.addEventListener("click",()=>{state.diag={step:0,answers:[],result:null};render();});
+  if(restart) restart.addEventListener("click",()=>{state.diag={step:0,answers:[],result:null,pending:false};render();});
   $$("[data-jump-recipe]").forEach(b=>b.addEventListener("click",()=>{
     state.brewRecipe=b.dataset.jumpRecipe;
     const r=D.recipes.find(x=>x.id===state.brewRecipe);
