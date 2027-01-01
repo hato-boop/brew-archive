@@ -216,3 +216,61 @@ details.water-guide summary::marker{color:var(--amber)}
   .roast-ticks span{visibility:hidden}
   .roast-ticks span.on,.roast-ticks span:first-child,.roast-ticks span:last-child{visibility:visible}
 }
+
+/* phase 4 variety tree */
+:root{--robusta:#5B3418;--rare:#355C7D}
+html[data-theme="dark"]{--robusta:#C98A4B;--rare:#8FB4D9}
+.species-board-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.species-board-head h2{margin:0}
+.species-grid{display:grid;gap:10px;margin:12px 0}
+.species-card{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);
+  border-radius:12px;padding:12px 14px;min-height:56px}
+.species-card[aria-pressed="true"]{background:var(--soft);box-shadow:inset 4px 0 0 var(--amber)}
+.species-card-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.species-latin{display:block;font-family:var(--mono);font-style:italic;color:var(--sub);font-size:13px;margin:2px 0}
+.species-stats{display:block;font-family:var(--mono);font-size:13px;margin:4px 0}
+.species-note{display:block;font-size:14px}
+.species-badge{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:800;letter-spacing:.08em;
+  border-radius:999px;padding:2px 10px;background:var(--card);vertical-align:middle}
+.species-badge.sp-arabica{border:2px solid var(--amber);color:var(--amber)}
+.species-badge.sp-robusta{border:2px solid var(--robusta);color:var(--robusta)}
+.species-badge.sp-hybrid{border:2px dashed var(--amber);color:var(--amber);box-shadow:inset 0 0 0 1px var(--robusta)}
+.species-badge.sp-rare{border:3px double var(--rare);color:var(--rare)}
+.species-card.sp-arabica{border-color:var(--amber)}
+.species-card.sp-robusta{border-color:var(--robusta)}
+.species-card.sp-rare{border:3px double var(--rare)}
+.tree-svg .tree-line{stroke:var(--amber2);stroke-width:2;opacity:.7}
+.tree-svg .tree-line.cross{stroke-dasharray:7 5;stroke:var(--robusta)}
+.tree-svg .tree-group-label{font-family:var(--mono);font-size:15px;fill:var(--sub);letter-spacing:.06em}
+.tree-svg .tree-node .node-box{fill:var(--card);stroke-width:2.6}
+.tree-svg .tree-node.sp-arabica .node-box{stroke:var(--amber)}
+.tree-svg .tree-node.sp-robusta .node-box{stroke:var(--robusta);stroke-width:3.4}
+.tree-svg .tree-node.sp-hybrid .node-box{stroke:var(--amber);stroke-dasharray:8 5}
+.tree-svg .tree-node.sp-rare .node-box{stroke:var(--rare);stroke-width:2}
+.tree-svg .tree-node .node-inner{fill:none;stroke:var(--rare);stroke-width:1.8}
+.tree-svg .tree-node text{font-size:15.5px;font-weight:700;fill:var(--text)}
+.tree-svg .tree-node.selected .node-box{fill:var(--amber);stroke:var(--espresso);stroke-dasharray:none}
+.tree-svg .tree-node.selected .node-inner{stroke:#FFF}
+.tree-svg .tree-node.selected text{fill:#FFF}
+.tree-svg .pin.dim{opacity:.25;pointer-events:auto}
+.species-legend{margin-top:8px}
+.legend-box{display:inline-block;width:30px;height:14px;border-radius:7px;vertical-align:middle;margin-right:6px;background:var(--card)}
+.legend-box.sp-arabica{border:2px solid var(--amber)}
+.legend-box.sp-robusta{border:3px solid var(--robusta)}
+.legend-box.sp-hybrid{border:2px dashed var(--amber)}
+.legend-box.sp-rare{border:3px double var(--rare)}
+.parentage{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:10px 0}
+.parentage-label{font-family:var(--mono);color:var(--sub);font-size:13px}
+.parentage-x{font-family:var(--mono);font-weight:800}
+.status-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:12px 0}
+.status-box{border:1.5px solid var(--line);border-radius:11px;padding:9px 6px;text-align:center;background:var(--soft)}
+.status-box span{display:block;font-family:var(--mono);font-size:11.5px;color:var(--sub)}
+.status-box b{font-family:var(--mono);font-size:17px;letter-spacing:.05em}
+@media (min-width:700px){
+  .species-grid{grid-template-columns:1fr 1fr}
+  .species-grid .species-card:last-child{grid-column:span 2}
+}
+@media (max-width:520px){
+  .status-grid{grid-template-columns:repeat(3,1fr);gap:6px}
+  .status-box b{font-size:15px}
+}

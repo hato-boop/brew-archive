@@ -51,7 +51,7 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }catc
 const state = {
   tab:"map",
   mapFilter:"すべて", mapSelected:"ethiopia", mapLayer:"normal",
-  beansSub:"tree", varietySelected:"geisha", beanQuery:"", editingBean:null, beanSort:"new",
+  beansSub:"tree", varietySelected:"geisha", varietyFocus:"all", varietyTheme:"all", speciesOpen:false, beanQuery:"", editingBean:null, beanSort:"new",
   chartA:"origin:ethiopia", chartB:"origin:brazil", roastIdx:4,
   brewRecipe:"basic", dose:15, ratio:15, taste46:"sweet", brewBean:"", brewMemo:"", adjustSelected:null,
   waterOpen:false, brewCondition:null,
@@ -332,31 +332,102 @@ function bindMap(){
 }
 
 /* ---------- BEANS ---------- */
+const SPECIES_META={
+  arabica:{label:"ARABICA",cls:"sp-arabica"},
+  robusta:{label:"ROBUSTA",cls:"sp-robusta"},
+  hybrid:{label:"HYBRID",cls:"sp-hybrid"},
+  rare:{label:"RARE",cls:"sp-rare"}
+};
+const VARIETY_FOCUS={
+  all:{label:"全体",viewBox:"0 0 1360 960"},
+  birth:{label:"種の誕生",viewBox:"30 0 1140 300"},
+  typica:{label:"ティピカ・エチオピア",viewBox:"0 250 620 440"},
+  bourbon:{label:"ブルボン系",viewBox:"500 250 840 440"},
+  hybrid:{label:"ハイブリッド・2050",viewBox:"320 640 1040 320"}
+};
+const VARIETY_THEMES=[
+  ["all","すべて"],["classic","王道クラシック"],["rare","希少・フレーバー重視"],
+  ["future","2050年・耐病"],["lowcaf","低カフェイン・他種"]
+];
+function varietyById(id){ return D.varieties.find(v=>v.id===id); }
+function speciesBadge(v){
+  const m=SPECIES_META[v.species]||SPECIES_META.arabica;
+  return `<span class="species-badge ${m.cls}">${m.label}</span>`;
+}
 function varietyTreeSVG(){
-  const W=760,H=500;
-  const OVERRIDE={sl28:[34,42],pacus:[65,42],pacamara:[6,66],maragogipe:[25,66],
-    catuai:[46,66],mundonovo:[27,88],sidra:[52,88],catimor:[76,82],robusta:[88,94]};
-  const pos={};
-  D.varieties.forEach(v=>{
-    const [vx,vy]=OVERRIDE[v.id]||[v.x,v.y];
-    pos[v.id]=[40+vx/100*680, 36+vy/100*428];
-  });
+  const focus=VARIETY_FOCUS[state.varietyFocus]||VARIETY_FOCUS.all;
+  const pos={}; D.varieties.forEach(v=>{ pos[v.id]=[v.x,v.y]; });
+  const wOf=v=>Math.max(112,Math.min(198,v.name.length*15.5+24));
   let lines="";
   D.varieties.forEach(v=>{
-    if(v.parent && pos[v.parent]){
-      const [x1,y1]=pos[v.parent],[x2,y2]=pos[v.id];
-      lines+=`<path d="M${x1} ${y1+22} C ${x1} ${(y1+y2)/2}, ${x2} ${(y1+y2)/2}, ${x2} ${y2-22}" fill="none" stroke="var(--amber2)" stroke-width="1.8" opacity=".75"/>`;
-    }
+    (v.parents||[]).forEach(pid=>{
+      if(!pos[pid]) return;
+      const [x1,y1]=pos[pid],[x2,y2]=pos[v.id];
+      const cross=(v.parents||[]).length>1;
+      lines+=`<path class="tree-line${cross?" cross":""}" d="M${x1} ${y1+24} C ${x1} ${(y1+y2)/2}, ${x2} ${(y1+y2)/2}, ${x2} ${y2-24}" fill="none"/>`;
+    });
   });
+  const labels=`
+    <text class="tree-group-label" x="270" y="262" text-anchor="middle">アラビカ3大分岐</text>
+    <text class="tree-group-label" x="880" y="688" text-anchor="middle">カティモール系／サルチモール系／F1ハイブリッド</text>`;
   const nodes=D.varieties.map(v=>{
     const [x,y]=pos[v.id], sel=state.varietySelected===v.id;
-    const w=v.name.length*16+26;
-    return `<g class="pin ${sel?"selected":""}" data-variety="${v.id}" role="button" aria-label="${esc(v.name)}">
-      <rect class="hit" x="${x-w/2}" y="${y-34}" width="${w}" height="68" fill="transparent"/>
-      <rect x="${x-w/2}" y="${y-22}" width="${w}" height="44" rx="22" fill="${sel?"var(--amber)":"var(--card)"}" stroke="var(--amber)" stroke-width="2"/>
-      <text x="${x}" y="${y+6}" text-anchor="middle" font-size="16" fill="${sel?"#FFF":"var(--text)"}">${esc(v.name)}</text></g>`;
+    const dim=state.varietyTheme!=="all"&&!(v.themes||[]).includes(state.varietyTheme);
+    const w=wOf(v), m=SPECIES_META[v.species]||SPECIES_META.arabica;
+    const inner=v.species==="rare"
+      ? `<rect class="node-inner" x="${x-w/2+5}" y="${y-19}" width="${w-10}" height="38" rx="19"/>`:"";
+    return `<g class="pin tree-node ${m.cls} ${sel?"selected":""} ${dim?"dim":""}" data-variety="${v.id}" role="button" tabindex="0" aria-label="${esc(v.name)}（${m.label}）">
+      <rect class="hit" x="${x-w/2}" y="${y-36}" width="${w}" height="72"/>
+      <rect class="node-box" x="${x-w/2}" y="${y-24}" width="${w}" height="48" rx="24"/>${inner}
+      <text x="${x}" y="${y+6}" text-anchor="middle">${esc(v.name)}</text></g>`;
   }).join("");
-  return `<div class="svg-wrap"><svg class="tree-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="品種系統ツリー">${lines}${nodes}</svg></div>`;
+  return `<div class="svg-wrap"><svg class="tree-svg" viewBox="${focus.viewBox}" role="img" aria-label="品種系統図（${esc(focus.label)}）">${lines}${labels}${nodes}</svg></div>
+  <div class="legend species-legend" aria-label="種の凡例">
+    <span><i class="legend-box sp-arabica"></i>ARABICA 実線</span>
+    <span><i class="legend-box sp-robusta"></i>ROBUSTA 実線・濃茶</span>
+    <span><i class="legend-box sp-hybrid"></i>HYBRID 破線</span>
+    <span><i class="legend-box sp-rare"></i>RARE 二重線</span>
+  </div>`;
+}
+function speciesBoardHTML(){
+  const cards=D.speciesBoard.map(sp=>{
+    const v=varietyById(sp.id);
+    const sel=state.varietySelected===sp.id;
+    return `<button type="button" class="species-card ${v?(SPECIES_META[v.species]||{}).cls||"":""}" data-species-node="${sp.id}" aria-pressed="${sel}">
+      <span class="species-card-head"><b>${esc(sp.name)}</b>${v?speciesBadge(v):""}</span>
+      <span class="species-latin">${esc(sp.latin)}</span>
+      <span class="species-stats">シェア ${esc(sp.share)}｜カフェイン ${esc(sp.caffeine)}｜${esc(sp.altitude)}</span>
+      <span class="species-note">${esc(sp.note)}</span>
+    </button>`;
+  }).join("");
+  return `<section class="card species-board">
+    <div class="species-board-head">
+      <h2>① 種（Species）比較ボード</h2>
+      <button type="button" class="chip" data-species-toggle aria-expanded="${state.speciesOpen}">${state.speciesOpen?"閉じる":"開く"}</button>
+    </div>
+    ${state.speciesOpen?`<div class="species-grid">${cards}</div>
+    <p class="muted">各種をタップすると、下の系統図の該当ノードを選択します。カフェイン量は一般的な目安です。</p>`
+    :`<p class="muted" style="margin:0">主要5種（アラビカ／ロブスタ／リベリカ／エウゲニオイデス／ステノフィラ）を比較できます。</p>`}
+  </section>`;
+}
+function varietyDetailHTML(v){
+  const parents=(v.parents||[]).map(varietyById).filter(Boolean);
+  const children=D.varieties.filter(x=>(x.parents||[]).includes(v.id));
+  const jump=(list,label)=>list.length?`<div class="parentage"><span class="parentage-label">${label}</span>${
+    list.map((x,i)=>`${i?'<span class="parentage-x">×</span>':""}<button type="button" class="chip" data-variety="${x.id}">${esc(x.name)}</button>`).join("")}</div>`:"";
+  const stars="★".repeat(v.rarity)+"☆".repeat(3-v.rarity);
+  return `<section class="card" id="varietyDetail">
+    <h2>③ ${esc(v.name)} ${speciesBadge(v)}</h2>
+    <p style="margin:0">${esc(v.note)}</p>
+    ${jump(parents,"親：")}${jump(children,"子：")}
+    <div class="status-grid" aria-label="計器ステータス">
+      <div class="status-box"><span>カフェイン目安</span><b>${esc(v.caffeine)}</b></div>
+      <div class="status-box"><span>耐病・2050適性</span><b>${esc(v.resilience2050)}</b></div>
+      <div class="status-box"><span>希少度</span><b>${stars}</b></div>
+    </div>
+    <dl class="kv"><dt>系統</dt><dd>${esc(v.group)}</dd><dt>風味</dt><dd>${esc(v.flavor)}</dd>
+    <dt>栽培標高</dt><dd>${esc(v.altitude)}</dd><dt>代表産地</dt><dd>${esc(v.regions)}</dd></dl>
+  </section>`;
 }
 const CLEAN_TAGS=["シングルオリジン","オーガニック","高標高（1,600m+）","トレーサブル","カビ毒対策・クリーン"];
 function freshness(roastDate, now){
@@ -382,7 +453,8 @@ function beanFormHTML(bean){
       <label class="field"><span>ロースター／店名</span><input type="text" name="roaster" value="${esc(b.roaster)}"></label>
       <label class="field"><span>産地</span><input type="text" name="origin" value="${esc(b.origin)}" list="originList">
         <datalist id="originList">${D.origins.map(o=>`<option value="${esc(o.name)}">`).join("")}</datalist></label>
-      <label class="field"><span>品種</span><input type="text" name="variety" value="${esc(b.variety)}"></label>
+      <label class="field"><span>品種</span><input type="text" name="variety" value="${esc(b.variety)}" list="varietyList">
+        <datalist id="varietyList">${D.varieties.map(v=>`<option value="${esc(v.name)}">`).join("")}</datalist></label>
       <label class="field"><span>精製方法</span><select name="process">
         ${["ウォッシュド","ナチュラル","ハニー","アナエロビック","スマトラ式","その他"].map(p=>`<option ${b.process===p?"selected":""}>${p}</option>`).join("")}
       </select></label>
@@ -413,16 +485,18 @@ function renderBeans(){
   let body="";
   if(sub==="tree"){
     const v=D.varieties.find(x=>x.id===state.varietySelected)||D.varieties[0];
-    body=`<section class="card"><h2>品種系統ツリー</h2>
-      <p class="muted">ティピカ系・ブルボン系・エチオピア原種を起点にした系統図。品種をタップすると詳細が出ます。</p>
+    body=`${speciesBoardHTML()}
+      <section class="card" id="varietyTreeCard"><h2>② 3階層・交配系統図（全29ノード）</h2>
+      <p class="muted">種の誕生（合流線）→アラビカ3大分岐→2050年・耐病ハイブリッド。破線は交配の合流を表します。</p>
+      <div class="chip-row" aria-label="系統フォーカス切替">${Object.entries(VARIETY_FOCUS).map(([id,f])=>
+        `<button type="button" class="chip" data-variety-focus="${id}" aria-pressed="${state.varietyFocus===id}">${esc(f.label)}</button>`).join("")}</div>
+      <div class="chip-row" aria-label="テーマフィルター">${VARIETY_THEMES.map(([id,label])=>
+        `<button type="button" class="chip" data-variety-theme="${id}" aria-pressed="${state.varietyTheme===id}">${esc(label)}</button>`).join("")}</div>
       ${varietyTreeSVG()}
       <div class="chip-row" style="margin-top:10px" aria-label="品種を選ぶ">${D.varieties.map(x=>
         `<button type="button" class="chip" data-variety="${x.id}" aria-pressed="${state.varietySelected===x.id}">${esc(x.name)}</button>`).join("")}</div>
       </section>
-      <section class="card" id="varietyDetail"><h2>${esc(v.name)}</h2><p style="margin:0">${esc(v.desc)}</p>
-      <dl class="kv"><dt>系統</dt><dd>${esc(v.line)}</dd><dt>風味</dt><dd>${esc(v.flavor)}</dd>
-      <dt>栽培標高</dt><dd>${esc(v.alt)}</dd><dt>希少度</dt><dd>${esc(v.rarity)}</dd>
-      <dt>代表産地</dt><dd>${esc(v.regions)}</dd></dl></section>`;
+      ${varietyDetailHTML(v)}`;
   }else if(sub==="process"){
     body=`<div class="two-col">`+D.processes.map(p=>`<section class="card">
       <h2>${esc(p.name)} <span class="muted" style="font-size:12px">${esc(p.en)}</span></h2>
@@ -477,7 +551,7 @@ function renderBeans(){
       ${beanFormHTML(editing)}`;
   }
   return `<h1>BEANS｜品種・精製図鑑</h1>
-    <p class="lead">品種15種＋エチオピア原種、精製5種、そして自分の豆の記録。</p>
+    <p class="lead">種・品種29ノードの系統図、精製5種、そして自分の豆の記録。</p>
     <div class="subtabs" role="tablist">
       ${[["tree","品種ツリー"],["process","精製ガイド"],["my","マイ豆"]].map(([id,label])=>
         `<button type="button" data-beans-sub="${id}" aria-pressed="${sub===id}">${label}</button>`).join("")}
@@ -490,6 +564,21 @@ function bindBeans(){
   $$("[data-variety]").forEach(el=>el.addEventListener("click",()=>{
     state.varietySelected=el.dataset.variety; render();
     scrollIntoViewIfNeeded($("#varietyDetail"));
+  }));
+  $$("[data-variety]").forEach(el=>el.addEventListener("keydown",e=>{
+    if(e.key==="Enter"||e.key===" "){ e.preventDefault(); el.dispatchEvent(new Event("click")); }
+  }));
+  const spToggle=$("[data-species-toggle]");
+  if(spToggle) spToggle.addEventListener("click",()=>{state.speciesOpen=!state.speciesOpen;render();});
+  $$("[data-species-node]").forEach(b=>b.addEventListener("click",()=>{
+    state.varietySelected=b.dataset.speciesNode; state.varietyFocus="birth"; render();
+    scrollIntoViewIfNeeded($("#varietyTreeCard"));
+  }));
+  $$("[data-variety-focus]").forEach(b=>b.addEventListener("click",()=>{
+    state.varietyFocus=b.dataset.varietyFocus; render();
+  }));
+  $$("[data-variety-theme]").forEach(b=>b.addEventListener("click",()=>{
+    state.varietyTheme=b.dataset.varietyTheme; render();
   }));
   const addBtn=$("#addBeanBtn");
   if(addBtn) addBtn.addEventListener("click",()=>{
