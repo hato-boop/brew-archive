@@ -855,7 +855,9 @@ function matrixMatches(p){
   return p.quad===f;
 }
 function matrixSVG(pts){
-  const W=380,H=360,padL=44,padR=16,padT=30,padB=38;
+  /* 左右対称の余白を確保し、回転する軸ラベル（コク／ライト）が
+     viewBox の外へはみ出して欠けないようにする */
+  const W=400,H=372,padL=48,padR=48,padT=34,padB=42;
   const iw=W-padL-padR, ih=H-padT-padB;
   const X=v=>padL+(v+2.35)/4.7*iw;
   const Y=v=>padT+(4.45-v)/8.9*ih;
@@ -872,13 +874,13 @@ function matrixSVG(pts){
   s+=`<rect x="${padL}" y="${padT}" width="${iw}" height="${ih}" fill="none" stroke="var(--line)" stroke-width="1.6"/>`;
   /* 象限ラベル */
   const ql=(q,x,y,anchor)=>`<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="13.5" font-weight="800" fill="var(--text)" opacity=".82">${QUADRANTS[q].label}</text>`;
-  s+=ql("A",padL+8,padT+20,"start")+ql("B",padL+iw-8,padT+20,"end")
-    +ql("C",padL+8,padT+ih-10,"start")+ql("D",padL+iw-8,padT+ih-10,"end");
-  /* 軸ラベル */
-  s+=`<text x="${cx}" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▲ 苦味</text>`;
-  s+=`<text x="${cx}" y="${H-8}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▼ 酸味</text>`;
-  s+=`<text x="14" y="${cy}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)" transform="rotate(-90 14 ${cy})">コク</text>`;
-  s+=`<text x="${W-4}" y="${cy}" text-anchor="middle" font-size="13" font-weight="800" fill="var(--text)" transform="rotate(90 ${W-4} ${cy})">ライト</text>`;
+  s+=ql("A",padL+10,padT+20,"start")+ql("B",padL+iw-10,padT+20,"end")
+    +ql("C",padL+10,padT+ih-10,"start")+ql("D",padL+iw-10,padT+ih-10,"end");
+  /* 軸ラベル（回転ラベルは文字の高さ分だけ左右に広がるため、端から16確保） */
+  s+=`<text x="${cx}" y="20" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▲ 苦味</text>`;
+  s+=`<text x="${cx}" y="${H-10}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▼ 酸味</text>`;
+  s+=`<text x="16" y="${cy}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)" transform="rotate(-90 16 ${cy})">コク</text>`;
+  s+=`<text x="${W-16}" y="${cy}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)" transform="rotate(90 ${W-16} ${cy})">ライト</text>`;
   /* 点 */
   s+=pts.map(p=>{
     const x=X(p.x+p.dx), y=Y(p.y+p.dy);
@@ -888,14 +890,20 @@ function matrixSVG(pts){
     if(p.kind==="origin") marker=`<circle cx="${x}" cy="${y}" r="7" fill="var(--amber2)" stroke="var(--card)" stroke-width="2"/>`;
     else if(p.kind==="bean-single") marker=`<polygon points="${x},${y-9} ${x+8},${y} ${x},${y+9} ${x-8},${y}" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/>`;
     else marker=`<polygon points="${x},${y-9} ${x+8.5},${y+7} ${x-8.5},${y+7}" fill="var(--espresso)" stroke="var(--card)" stroke-width="2"/>`;
-    const labelAnchor=x>cx+70?"end":"start";
+    /* 名前ラベルが左右端で欠けないよう、推定文字幅で向きを決める。
+       長いマイ豆名は省略表示（詳細カードでは全文表示） */
+    const labelText=p.name.length>13?p.name.slice(0,12)+"…":p.name;
+    const labelW=[...labelText].reduce((a,ch)=>a+(ch.charCodeAt(0)>255?11.5:6.5),0)+4;
+    let labelAnchor=x>cx+70?"end":"start";
+    if(labelAnchor==="start"&&x+11+labelW>W-6) labelAnchor="end";
+    if(labelAnchor==="end"&&x-11-labelW<6) labelAnchor="start";
     const lx=labelAnchor==="end"?x-11:x+11;
     return `<g class="matrix-point ${dim?"dim":""} ${sel?"selected":""}" data-matrix-point="${esc(p.value)}" tabindex="0" role="button"
       aria-label="${esc(p.name)}（${QUADRANTS[p.quad].label}）" aria-pressed="${sel}">
       <circle class="hit" cx="${x}" cy="${y}" r="17" fill="transparent"/>
       ${sel?`<circle cx="${x}" cy="${y}" r="13.5" fill="none" stroke="var(--amber)" stroke-width="2.6"/>`:""}
       ${marker}
-      <text x="${lx}" y="${y+4}" text-anchor="${labelAnchor}" font-size="11.5" font-weight="${sel?"800":"600"}" fill="var(--text)" class="matrix-label">${esc(p.name)}</text>
+      <text x="${lx}" y="${y+4}" text-anchor="${labelAnchor}" font-size="11.5" font-weight="${sel?"800":"600"}" fill="var(--text)" class="matrix-label">${esc(labelText)}</text>
     </g>`;
   }).join("");
   return `<div class="svg-wrap"><svg class="matrix-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="4象限テイストマトリクス（縦軸：苦味と酸味、横軸：コクとライト）">${s}</svg></div>`;

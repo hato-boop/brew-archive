@@ -1,5 +1,5 @@
 /* BREW ARCHIVE service worker */
-const CACHE = "brew-archive-v8";
+const CACHE = "brew-archive-v9";
 const ASSETS = [
   "./",
   "./index.html",
