@@ -339,11 +339,11 @@ const SPECIES_META={
   rare:{label:"RARE",cls:"sp-rare"}
 };
 const VARIETY_FOCUS={
-  all:{label:"全体",viewBox:"0 0 1360 960"},
-  birth:{label:"種の誕生",viewBox:"30 0 1140 300"},
-  typica:{label:"ティピカ・エチオピア",viewBox:"0 250 620 440"},
-  bourbon:{label:"ブルボン系",viewBox:"500 250 840 440"},
-  hybrid:{label:"ハイブリッド・2050",viewBox:"320 640 1040 320"}
+  all:{label:"全体",viewBox:"0 0 1520 1120"},
+  birth:{label:"種の誕生",viewBox:"0 0 1520 300"},
+  typica:{label:"ティピカ・エチオピア",viewBox:"0 250 840 560"},
+  bourbon:{label:"ブルボン系",viewBox:"620 250 900 560"},
+  hybrid:{label:"ハイブリッド・2050",viewBox:"0 640 1520 480"}
 };
 const VARIETY_THEMES=[
   ["all","すべて"],["classic","王道クラシック"],["rare","希少・フレーバー重視"],
@@ -368,8 +368,8 @@ function varietyTreeSVG(){
     });
   });
   const labels=`
-    <text class="tree-group-label" x="270" y="262" text-anchor="middle">アラビカ3大分岐</text>
-    <text class="tree-group-label" x="880" y="688" text-anchor="middle">カティモール系／サルチモール系／F1ハイブリッド</text>`;
+    <text class="tree-group-label" x="340" y="262" text-anchor="middle">アラビカ3大分岐</text>
+    <text class="tree-group-label" x="760" y="688" text-anchor="middle">カティモール系／サルチモール系／F1ハイブリッド</text>`;
   const nodes=D.varieties.map(v=>{
     const [x,y]=pos[v.id], sel=state.varietySelected===v.id;
     const dim=state.varietyTheme!=="all"&&!(v.themes||[]).includes(state.varietyTheme);
@@ -636,7 +636,7 @@ function renderBeans(){
   if(sub==="tree"){
     const v=D.varieties.find(x=>x.id===state.varietySelected)||D.varieties[0];
     body=`${speciesBoardHTML()}
-      <section class="card" id="varietyTreeCard"><h2>② 3階層・交配系統図（全29ノード）</h2>
+      <section class="card" id="varietyTreeCard"><h2>② 3階層・交配系統図（全${D.varieties.length}ノード）</h2>
       <p class="muted">種の誕生（合流線）→アラビカ3大分岐→2050年・耐病ハイブリッド。破線は交配の合流を表します。</p>
       <div class="chip-row" aria-label="系統フォーカス切替">${Object.entries(VARIETY_FOCUS).map(([id,f])=>
         `<button type="button" class="chip" data-variety-focus="${id}" aria-pressed="${state.varietyFocus===id}">${esc(f.label)}</button>`).join("")}</div>
@@ -685,7 +685,7 @@ function renderBeans(){
       ${beanFormHTML(editing)}`;
   }
   return `<h1>BEANS｜品種・精製図鑑</h1>
-    <p class="lead">種・品種29ノードの系統図、精製5種、そして自分の豆の記録。</p>
+    <p class="lead">種・品種${D.varieties.length}ノードの系統図、精製5種、そして自分の豆の記録。</p>
     <div class="subtabs" role="tablist">
       ${[["tree","品種ツリー"],["process","精製ガイド"],["my","マイ豆"]].map(([id,label])=>
         `<button type="button" data-beans-sub="${id}" aria-pressed="${sub===id}">${label}</button>`).join("")}

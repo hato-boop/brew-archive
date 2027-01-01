@@ -241,7 +241,7 @@ html[data-theme="dark"]{--robusta:#C98A4B;--rare:#8FB4D9}
 .species-card.sp-rare{border:3px double var(--rare)}
 .tree-svg .tree-line{stroke:var(--amber2);stroke-width:2;opacity:.7}
 .tree-svg .tree-line.cross{stroke-dasharray:7 5;stroke:var(--robusta)}
-.tree-svg .tree-group-label{font-family:var(--mono);font-size:15px;fill:var(--sub);letter-spacing:.06em}
+.tree-svg .tree-group-label{font-family:var(--mono);font-size:15px;fill:var(--sub);letter-spacing:.06em;paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
 .tree-svg .tree-node .node-box{fill:var(--card);stroke-width:2.6}
 .tree-svg .tree-node.sp-arabica .node-box{stroke:var(--amber)}
 .tree-svg .tree-node.sp-robusta .node-box{stroke:var(--robusta);stroke-width:3.4}
