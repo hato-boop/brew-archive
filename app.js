@@ -15,8 +15,8 @@ function daysAgoStr(n){
 }
 function seedBeans(){
   return [
-    {id:"seed-ethiopia",name:"エチオピア イルガチェフェ",roaster:"サンプルロースター",origin:"エチオピア",variety:"エチオピア原種",process:"ウォッシュド",roast:1,scores:[5,4,1,2,5],date:daysAgoStr(5),roastDate:daysAgoStr(5),cleanTags:["シングルオリジン","高標高（1,600m+）"],qualityMemo:"",memo:"ジャスミンと桃。浅煎りの華やかさ。"},
-    {id:"seed-brazil",name:"ブラジル セラード",roaster:"サンプルロースター",origin:"ブラジル",variety:"カトゥアイ",process:"ナチュラル",roast:5,scores:[2,4,3,4,3],date:daysAgoStr(18),roastDate:daysAgoStr(18),cleanTags:["シングルオリジン"],qualityMemo:"",memo:"ナッツとチョコ。中深煎りの甘み。"}
+    {id:"seed-ethiopia",name:"エチオピア イルガチェフェ",roaster:"サンプルロースター",origin:"エチオピア",variety:"エチオピア原種",process:"ウォッシュド",roast:1,scores:[5,4,1,2,5],date:daysAgoStr(5),roastDate:daysAgoStr(5),cleanTags:["シングルオリジン","高標高（1,600m+）"],qualityMemo:"",memo:"ジャスミンと桃。浅煎りの華やかさ。",beanType:"シングル",price:1680,weight:200},
+    {id:"seed-brazil",name:"ブラジル セラード",roaster:"サンプルロースター",origin:"ブラジル",variety:"カトゥアイ",process:"ナチュラル",roast:5,scores:[2,4,3,4,3],date:daysAgoStr(18),roastDate:daysAgoStr(18),cleanTags:["シングルオリジン"],qualityMemo:"",memo:"ナッツとチョコ。中深煎りの甘み。",beanType:"シングル",price:1280,weight:200}
   ];
 }
 function seedNotes(){
@@ -51,8 +51,8 @@ function save(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }catc
 const state = {
   tab:"map",
   mapFilter:"すべて", mapSelected:"ethiopia", mapLayer:"normal",
-  beansSub:"tree", varietySelected:"geisha", varietyFocus:"all", varietyTheme:"all", speciesOpen:false, beanQuery:"", editingBean:null, beanSort:"new",
-  chartA:"origin:ethiopia", chartB:"origin:brazil", roastIdx:4,
+  beansSub:"tree", varietySelected:"geisha", varietyFocus:"all", varietyTheme:"all", speciesOpen:false, beanQuery:"", editingBean:null, beanSort:"new", cherryLayer:"mucilage", processSelected:"washed",
+  chartA:"origin:ethiopia", chartB:"origin:brazil", roastIdx:4, chartSub:"radar", matrixFilter:"all", matrixSelected:null,
   brewRecipe:"basic", dose:15, ratio:15, taste46:"sweet", brewBean:"", brewMemo:"", adjustSelected:null,
   waterOpen:false, brewCondition:null,
   brewFeedback:{drankAt:"",focus:"",gut:"",sleep:"未記録"},
@@ -443,8 +443,153 @@ function freshness(roastDate, now){
   if(days<=30) return {days,label:"GOOD（安定）",cls:"good"};
   return {days,label:"OXIDIZED（酸化注意）",cls:"oxidized"};
 }
+
+/* ---------- phase 5: cherry layers / bean spec ---------- */
+const CHERRY_LAYERS=[
+ {id:"skin",name:"外皮（スキン）",short:"外皮",color:"#B3261E",role:"果実を守る一番外側の皮。完熟の目安（赤・黄など色づき）にもなります。",effect:"ナチュラルでは果実全体の糖分・香りを豆へ移す過程に関わります。除去するとクリーンな方向へ寄ります。"},
+ {id:"pulp",name:"果肉（パルプ）",short:"果肉",color:"#E8A13A",role:"糖分と水分を含む果肉部分。発酵の栄養源になります。",effect:"残して発酵・乾燥させると甘みや果実味、ワイニーさが出やすくなります。"},
+ {id:"mucilage",name:"ミュシレージ（ペクチン層）",short:"ミュシレージ",color:"#F0CE7E",role:"パーチメントを覆う粘液質の層。糖分が多く、ハニー精製で残す部分です。",effect:"甘みとフルーティーさの源。残す量が多いほど（ブラックハニー等）甘み・果実味が強まる傾向があります。"},
+ {id:"parchment",name:"パーチメント（内果皮）",short:"パーチメント",color:"#D9C7A5",role:"生豆を包む硬い殻。乾燥中は豆を守る鎧の役割をします。",effect:"乾燥後に脱穀して除去します。スマトラ式では半乾燥の途中で外すため、豆が膨らみ独特のコクが出ます。"},
+ {id:"silver",name:"シルバースキン（銀皮）",short:"シルバースキン",color:"#B9C0C7",role:"生豆の表面に密着する薄い膜。",effect:"焙煎時に剥がれてチャフ（銀皮屑）になります。残り具合は見た目や雑味の感じ方に影響することがあります。"},
+ {id:"seed",name:"コーヒー生豆（種子）",short:"生豆",color:"#7E9B6A",role:"焙煎して飲む本体。糖・アミノ酸・脂質・カフェインなどを含みます。",effect:"焙煎でメイラード反応などが進み、香り・酸味・苦味・コクの骨格が決まります。"}
+];
+const PROCESS_LAYERS={
+ washed:{skin:"remove",pulp:"remove",mucilage:"remove",parchment:"keep",silver:"keep",seed:"keep",note:"外皮・果肉・ミュシレージを除き、パーチメントに包まれた状態で乾燥します。"},
+ natural:{skin:"keep",pulp:"keep",mucilage:"keep",parchment:"keep",silver:"keep",seed:"keep",note:"6層すべてを残し、果実のまま乾燥します。"},
+ honey:{skin:"remove",pulp:"remove",mucilage:"keep",parchment:"keep",silver:"keep",seed:"keep",note:"外皮・果肉を除き、ミュシレージを残して乾燥します。残す量でイエロー／レッド／ブラックに分かれます。"},
+ anaerobic:{skin:"keep",pulp:"ferment",mucilage:"ferment",parchment:"keep",silver:"keep",seed:"keep",note:"密閉・無酸素環境で、果肉／ミュシレージの糖分を発酵させて風味を強く引き出します（果実のまま／果肉除去後の両方式があります）。"},
+ sumatra:{skin:"remove",pulp:"remove",mucilage:"half",parchment:"half",silver:"keep",seed:"keep",note:"パーチメントを半乾燥の途中で脱穀し、生豆の状態で本乾燥します。"}
+};
+const LAYER_STATE_LABEL={keep:"残す",remove:"除去",half:"途中まで／一部",ferment:"発酵に使う"};
+function cherrySVG(){
+  const proc=PROCESS_LAYERS[state.processSelected]||PROCESS_LAYERS.washed;
+  /* 外側から内側へ同心楕円。中心は生豆（割れ目付き） */
+  const rings=[
+    {id:"skin",rx:104,ry:118},{id:"pulp",rx:92,ry:106},{id:"mucilage",rx:76,ry:90},
+    {id:"parchment",rx:60,ry:74},{id:"silver",rx:46,ry:60}
+  ];
+  const cx=122,cy=150;
+  const styleFor=id=>{
+    const st=proc[id];
+    if(st==="remove") return `opacity:.16" stroke-dasharray="5 5`;
+    if(st==="half") return `opacity:.55" stroke-dasharray="7 4`;
+    if(st==="ferment") return `opacity:1" stroke-dasharray="3 3`;
+    return `opacity:1`;
+  };
+  let svg=rings.map(r=>{
+    const layer=CHERRY_LAYERS.find(l=>l.id===r.id);
+    const sel=state.cherryLayer===r.id;
+    return `<g class="cherry-layer" data-cherry-layer="${r.id}" tabindex="0" role="button" aria-label="${esc(layer.name)}の解説" aria-pressed="${sel}">
+      <ellipse cx="${cx}" cy="${cy}" rx="${r.rx}" ry="${r.ry}" fill="${layer.color}" stroke="${sel?"var(--amber)":"rgba(30,20,10,.55)"}" stroke-width="${sel?4:1.6}" style="${styleFor(r.id)}"/></g>`;
+  }).join("");
+  const seedSel=state.cherryLayer==="seed";
+  svg+=`<g class="cherry-layer" data-cherry-layer="seed" tabindex="0" role="button" aria-label="コーヒー生豆（種子）の解説" aria-pressed="${seedSel}">
+    <ellipse cx="${cx}" cy="${cy}" rx="34" ry="48" fill="#7E9B6A" stroke="${seedSel?"var(--amber)":"rgba(30,20,10,.55)"}" stroke-width="${seedSel?4:1.6}"/>
+    <path d="M${cx} ${cy-46} C ${cx-13} ${cy-18}, ${cx+13} ${cy+18}, ${cx} ${cy+46}" fill="none" stroke="rgba(30,45,20,.65)" stroke-width="4" stroke-linecap="round"/></g>`;
+  /* 茎 */
+  svg=`<path d="M${cx} ${cy-116} q6 -20 24 -26" fill="none" stroke="#5B6B3A" stroke-width="6" stroke-linecap="round"/>`+svg;
+  /* 引き出し線＋ラベル（右側） */
+  const labelY={skin:44,pulp:88,mucilage:132,parchment:176,silver:220,seed:264};
+  const anchor={skin:[cx+72,cy-88],pulp:[cx+80,cy-62],mucilage:[cx+70,cy-34],parchment:[cx+56,cy-8],silver:[cx+43,cy+22],seed:[cx+30,cy+40]};
+  svg+=CHERRY_LAYERS.map((l,i)=>{
+    const y=labelY[l.id], [ax,ay]=anchor[l.id], st=proc[l.id];
+    const sel=state.cherryLayer===l.id;
+    return `<g class="cherry-layer" data-cherry-layer="${l.id}" tabindex="0" role="button" aria-label="${esc(l.name)}の解説">
+      <polyline points="${ax},${ay} 238,${y-4} 246,${y-4}" fill="none" stroke="${sel?"var(--amber)":"var(--sub)"}" stroke-width="${sel?2.6:1.4}" ${st==="remove"?'stroke-dasharray="4 4" opacity=".45"':""}/>
+      <circle cx="${ax}" cy="${ay}" r="3.4" fill="${sel?"var(--amber)":"var(--sub)"}"/>
+      <rect x="246" y="${y-22}" width="150" height="38" rx="8" fill="${sel?"var(--soft)":"transparent"}" stroke="${sel?"var(--amber)":"transparent"}" stroke-width="1.6"/>
+      <text x="254" y="${y-4}" font-size="14.5" font-weight="700" fill="var(--text)" ${st==="remove"?'opacity=".45"':""}>${i+1}. ${esc(l.short)}</text>
+      <text x="254" y="${y+12}" font-size="11.5" font-family="var(--mono)" fill="var(--sub)">${LAYER_STATE_LABEL[st]}</text></g>`;
+  }).join("");
+  return `<div class="svg-wrap"><svg class="cherry-svg" viewBox="0 0 404 300" role="img" aria-label="コーヒーチェリー6層断面図">${svg}</svg></div>`;
+}
+function cherrySectionHTML(){
+  const layer=CHERRY_LAYERS.find(l=>l.id===state.cherryLayer)||CHERRY_LAYERS[2];
+  const proc=D.processes.find(p=>p.id===state.processSelected)||D.processes[0];
+  const procLayers=PROCESS_LAYERS[proc.id]||PROCESS_LAYERS.washed;
+  return `<section class="card" id="cherryCard">
+    <h2>コーヒーチェリー6層断面図 × 精製連動</h2>
+    <p class="muted" style="margin:0 0 8px">層をタップすると解説を表示。下の精製方法カードを選ぶと、発酵・乾燥時に残す層／除去する層（薄く点線）が切り替わります。</p>
+    <div class="cherry-proc-note"><span class="badge">${esc(proc.name)}</span><span>${esc(procLayers.note)}</span></div>
+    ${cherrySVG()}
+    <div class="chip-row" aria-label="層を選ぶ">${CHERRY_LAYERS.map((l,i)=>
+      `<button type="button" class="chip" data-cherry-layer="${l.id}" aria-pressed="${state.cherryLayer===l.id}">${i+1}. ${esc(l.short)}</button>`).join("")}</div>
+    <div class="cherry-layer-detail" id="cherryDetail">
+      <h3>${esc(layer.name)} <span class="badge">${LAYER_STATE_LABEL[procLayers[layer.id]]}（${esc(proc.name)}）</span></h3>
+      <p style="margin:0 0 6px"><b>役割：</b>${esc(layer.role)}</p>
+      <p style="margin:0"><b>味・抽出・焙煎への影響：</b>${esc(layer.effect)}</p>
+    </div>
+  </section>`;
+}
+const BEAN_TYPES=["シングル","ブレンド","デカフェ"];
+const BEAN_TYPE_BADGE={"シングル":"SINGLE","ブレンド":"BLEND","デカフェ":"DECAF"};
+function beanTypeOf(b){ return BEAN_TYPES.includes(b&&b.beanType)?b.beanType:"シングル"; }
+function numOrNull(v){ const n=Number(v); return (v!==null&&v!==undefined&&v!==""&&isFinite(n)&&n>0)?n:null; }
+function yen(n){ return "¥"+Math.round(n).toLocaleString("ja-JP"); }
+function miniRadarSVG(scores,name){
+  const order=[1,3,0,4,2]; /* 甘み・コク・酸味・香り・苦味 */
+  const labels=order.map(i=>D.axes[i]);
+  const vals=order.map(i=>{const v=Number(scores&&scores[i]);return isFinite(v)?Math.min(5,Math.max(0,v)):3;});
+  const cx=70,cy=66,R=42;
+  const pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/5;const r=R*v/5;return [cx+r*Math.cos(a),cy+r*Math.sin(a)];};
+  let grid="";
+  for(let lv=1;lv<=5;lv++) grid+=`<polygon points="${[0,1,2,3,4].map(i=>pt(i,lv).map(n=>n.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="var(--line)"/>`;
+  const spokes=[0,1,2,3,4].map(i=>{const [x,y]=pt(i,5);return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="var(--line)"/>`;}).join("");
+  const pts=vals.map((v,i)=>pt(i,v).map(n=>n.toFixed(1)).join(",")).join(" ");
+  const dots=vals.map((v,i)=>{const [x,y]=pt(i,v);return `<circle cx="${x}" cy="${y}" r="2.6" fill="var(--card)" stroke="var(--amber)" stroke-width="1.8"/>`;}).join("");
+  const labs=labels.map((l,i)=>{const [x,y]=pt(i,6.15);return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="11.5" font-weight="700" fill="var(--text)">${l}</text>`;}).join("");
+  return `<svg class="mini-radar" viewBox="0 0 140 132" role="img" aria-label="${esc(name)}の5軸レーダー（甘み・コク・酸味・香り・苦味）">${grid}${spokes}<polygon points="${pts}" fill="rgba(217,119,6,.20)" stroke="var(--amber2)" stroke-width="2" stroke-linejoin="round"/>${dots}${labs}</svg>`;
+}
+function roastMeterHTML(roastIdx){
+  const idx=Math.min(7,Math.max(0,Number(roastIdx)||0));
+  const cells=D.roasts.map((r,i)=>
+    `<span class="roast-cell ${i===idx?"on":""}" style="background:${r.color}" title="${i+1}. ${esc(r.name)}" aria-hidden="true"></span>`).join("");
+  const pointer=D.roasts.map((r,i)=>`<span class="roast-pointer">${i===idx?"▼":""}</span>`).join("");
+  return `<div class="roast-meter" role="img" aria-label="焙煎度 ${idx+1}. ${esc(D.roasts[idx].name)}（8段階中）">
+    <div class="roast-pointer-row" aria-hidden="true">${pointer}</div>
+    <div class="roast-cells" aria-hidden="true">${cells}</div>
+    <div class="roast-meter-label"><span>浅煎り</span><b>${idx+1}. ${esc(D.roasts[idx].name)}</b><span>深煎り</span></div>
+  </div>`;
+}
+function beanCostHTML(b){
+  const price=numOrNull(b.price), weight=numOrNull(b.weight);
+  if(price===null||weight===null)
+    return `<div class="bean-cost muted">価格・内容量は未登録<br><span class="cost-sub">編集で入れると1杯コストを自動計算</span></div>`;
+  return `<div class="bean-cost">
+    <div>${yen(price)} / ${weight.toLocaleString("ja-JP")}g</div>
+    <div>${yen(price/weight*100)} / 100g</div>
+    <div class="cost-cup">1杯(15g) 約${yen(price/weight*15)}</div>
+  </div>`;
+}
+function beanSpecCardHTML(b){
+  const fr=freshness(b.roastDate);
+  const tags=Array.isArray(b.cleanTags)?b.cleanTags:[];
+  const type=beanTypeOf(b);
+  return `<article class="card spec-card">
+    <div class="spec-grid">
+      <div class="spec-left">${miniRadarSVG(b.scores,b.name)}
+        <div class="spec-scores">${D.axes.map((a,i)=>`${a}${Number(b.scores&&b.scores[i])||"-"}`).join(" ")}</div>
+      </div>
+      <div class="spec-center">
+        <h3>${esc(b.name)}</h3>
+        <div><span class="badge bean-type-badge type-${type==="デカフェ"?"decaf":type==="ブレンド"?"blend":"single"}">${BEAN_TYPE_BADGE[type]}</span>
+        ${fr?`<span class="badge ${fr.cls}">${esc(fr.label)}</span>`:`<span class="badge">鮮度：焙煎日未登録</span>`}</div>
+        <p class="muted" style="margin:0 0 6px">${esc([b.roaster,b.origin,b.variety,b.process].filter(Boolean).join("・"))}${b.date?"・購入 "+esc(b.date):""}</p>
+        ${fr?`<p class="muted" style="margin:0 0 6px">焙煎日 ${esc(b.roastDate)}・経過 ${fr.days}日</p>`:""}
+        ${tags.length?`<div>${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>`:""}
+        ${b.memo?`<p style="margin:0 0 6px">${esc(b.memo)}</p>`:""}
+        ${b.qualityMemo?`<p class="muted" style="margin:0 0 6px">鮮度・品質メモ：${esc(b.qualityMemo)}</p>`:""}
+      </div>
+      <div class="spec-right">${roastMeterHTML(b.roast)}${beanCostHTML(b)}</div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="btn primary" data-brew-bean="${b.id}">この豆で淹れる</button>
+      <button type="button" class="btn" data-edit-bean="${b.id}">編集</button>
+      <button type="button" class="btn danger" data-delete-bean="${b.id}">削除</button>
+    </div></article>`;
+}
 function beanFormHTML(bean){
-  const b=bean||{name:"",roaster:"",origin:"",variety:"",process:"ウォッシュド",roast:4,scores:[3,3,3,3,3],date:"",memo:"",roastDate:"",cleanTags:[],qualityMemo:""};
+  const b=bean||{name:"",roaster:"",origin:"",variety:"",process:"ウォッシュド",roast:4,scores:[3,3,3,3,3],date:"",memo:"",roastDate:"",cleanTags:[],qualityMemo:"",beanType:"シングル",price:"",weight:""};
   const cleanTags=Array.isArray(b.cleanTags)?b.cleanTags:[];
   return `<form id="beanForm" class="card">
     <h2>${bean?"マイ豆を編集":"マイ豆を登録"}</h2>
@@ -463,6 +608,11 @@ function beanFormHTML(bean){
       </select></label>
       <label class="field"><span>購入日</span><input type="date" name="date" value="${esc(b.date||"")}"></label>
       <label class="field"><span>焙煎日（鮮度トラッカー）</span><input type="date" name="roastDate" value="${esc(b.roastDate||"")}"></label>
+      <label class="field"><span>タイプ</span><select name="beanType">
+        ${BEAN_TYPES.map(t=>`<option value="${t}" ${beanTypeOf(b)===t?"selected":""}>${t}</option>`).join("")}
+      </select></label>
+      <label class="field"><span>購入価格（円・任意）</span><input type="number" name="price" min="0" step="1" inputmode="numeric" value="${numOrNull(b.price)===null?"":numOrNull(b.price)}" placeholder="例：1680"></label>
+      <label class="field"><span>内容量（g・任意）</span><input type="number" name="weight" min="1" step="1" inputmode="numeric" value="${numOrNull(b.weight)===null?"":numOrNull(b.weight)}" placeholder="例：200"></label>
     </div>
     <div class="field"><span style="display:block;margin-bottom:5px;font-family:var(--mono);font-size:13px;color:var(--sub)">クリーン配慮タグ（複数選択可）</span>
       <div class="check-grid">${CLEAN_TAGS.map(t=>`<label><input type="checkbox" name="cleanTags" value="${esc(t)}" ${cleanTags.includes(t)?"checked":""}>${esc(t)}</label>`).join("")}</div>
@@ -498,16 +648,18 @@ function renderBeans(){
       </section>
       ${varietyDetailHTML(v)}`;
   }else if(sub==="process"){
-    body=`<div class="two-col">`+D.processes.map(p=>`<section class="card">
-      <h2>${esc(p.name)} <span class="muted" style="font-size:12px">${esc(p.en)}</span></h2>
+    body=cherrySectionHTML()+`<div class="two-col">`+D.processes.map(p=>`<section class="card process-card ${state.processSelected===p.id?"selected":""}"
+      data-process-select="${p.id}" tabindex="0" role="button" aria-pressed="${state.processSelected===p.id}" aria-label="${esc(p.name)}を選択して断面図に反映">
+      <h2>${esc(p.name)} <span class="muted" style="font-size:12px">${esc(p.en)}</span> ${state.processSelected===p.id?'<span class="badge">断面図に表示中</span>':""}</h2>
       <p style="margin:0 0 6px">${esc(p.desc)}</p>
       <p class="muted" style="font-family:var(--mono);font-size:12px">${esc(p.steps)}</p>
+      <p class="muted" style="margin:0 0 6px">残す層：${esc(CHERRY_LAYERS.filter(l=>["keep","ferment"].includes((PROCESS_LAYERS[p.id]||{})[l.id])).map(l=>l.short).join("・")||"—")}</p>
       ${bars(p.metrics,D.processMetrics)}</section>`).join("")+`</div>`;
   }else{
     const q=state.beanQuery.trim().toLowerCase();
     const beanDate=b=>{const t=Date.parse(b.roastDate||b.date||"");return isNaN(t)?null:t;};
     const beans=store.beans
-      .filter(b=>!q||[b.name,b.roaster,b.origin,b.variety,b.process,b.memo,b.qualityMemo||"",
+      .filter(b=>!q||[b.name,b.roaster,b.origin,b.variety,b.process,b.memo,b.qualityMemo||"",beanTypeOf(b),BEAN_TYPE_BADGE[beanTypeOf(b)],
         ...(Array.isArray(b.cleanTags)?b.cleanTags:[])].join(" ").toLowerCase().includes(q))
       .slice()
       .sort((a,b)=>{
@@ -527,26 +679,8 @@ function renderBeans(){
         <button type="button" class="chip" data-bean-sort="old" aria-pressed="${state.beanSort==="old"}">古い順</button>
         <button type="button" class="btn primary" id="addBeanBtn" style="margin-left:auto">＋ マイ豆を登録</button>
       </div>
-      <section class="two-col" aria-label="マイ豆一覧">
-      ${beans.map(b=>{
-        const fr=freshness(b.roastDate);
-        const tags=Array.isArray(b.cleanTags)?b.cleanTags:[];
-        return `<article class="card">
-        <h3>${esc(b.name)}</h3>
-        <p class="muted" style="margin:0 0 6px">${esc([b.roaster,b.origin,b.variety,b.process].filter(Boolean).join("・"))}
-          ・${esc(D.roasts[b.roast]?D.roasts[b.roast].name:"")}${b.date?"・購入 "+esc(b.date):""}</p>
-        ${fr?`<div><span class="badge ${fr.cls}">${esc(fr.label)}</span>
-          <span class="muted">焙煎日 ${esc(b.roastDate)}・経過 ${fr.days}日</span></div>`
-          :`<div><span class="badge">鮮度：焙煎日未登録</span></div>`}
-        ${tags.length?`<div>${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>`:""}
-        ${b.memo?`<p style="margin:0 0 6px">${esc(b.memo)}</p>`:""}
-        ${b.qualityMemo?`<p class="muted" style="margin:0 0 6px">鮮度・品質メモ：${esc(b.qualityMemo)}</p>`:""}
-        ${bars(b.scores,D.axes)}
-        <div class="btn-row">
-          <button type="button" class="btn primary" data-brew-bean="${b.id}">この豆で淹れる</button>
-          <button type="button" class="btn" data-edit-bean="${b.id}">編集</button>
-          <button type="button" class="btn danger" data-delete-bean="${b.id}">削除</button>
-        </div></article>`;}).join("") || `<p class="muted">該当する豆がありません。下のフォームから登録できます。</p>`}
+      <section aria-label="マイ豆一覧">
+      ${beans.map(b=>beanSpecCardHTML(b)).join("") || `<p class="muted">該当する豆がありません。下のフォームから登録できます。</p>`}
       </section>
       ${beanFormHTML(editing)}`;
   }
@@ -561,6 +695,17 @@ function bindBeans(){
   $$("[data-beans-sub]").forEach(b=>b.addEventListener("click",()=>{
     state.beansSub=b.dataset.beansSub; window.scrollTo(0,0); render();
   }));
+  $$("[data-cherry-layer]").forEach(el=>{
+    const pick=()=>{ state.cherryLayer=el.dataset.cherryLayer; render(); };
+    el.addEventListener("click",pick);
+    el.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(); } });
+  });
+  $$("[data-process-select]").forEach(el=>{
+    const pick=()=>{ state.processSelected=el.dataset.processSelect; render();
+      scrollIntoViewIfNeeded($("#cherryCard")); };
+    el.addEventListener("click",pick);
+    el.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(); } });
+  });
   $$("[data-variety]").forEach(el=>el.addEventListener("click",()=>{
     state.varietySelected=el.dataset.variety; render();
     scrollIntoViewIfNeeded($("#varietyDetail"));
@@ -634,7 +779,10 @@ function bindBeans(){
       roastDate:String(fd.get("roastDate")||""),
       cleanTags:fd.getAll("cleanTags").map(String),
       qualityMemo:String(fd.get("qualityMemo")||"").trim(),
-      memo:String(fd.get("memo")||"").trim()
+      memo:String(fd.get("memo")||"").trim(),
+      beanType:BEAN_TYPES.includes(String(fd.get("beanType")||""))?String(fd.get("beanType")):"シングル",
+      price:numOrNull(fd.get("price")),
+      weight:numOrNull(fd.get("weight"))
     };
     if(!data.name){ toast("豆名を入力してください"); return; }
     if(state.editingBean){
@@ -665,16 +813,145 @@ function beanSVG(color){
     <ellipse cx="44" cy="38" rx="12" ry="20" fill="rgba(255,255,255,.16)"/>
   </svg>`;
 }
+
+/* ---------- phase 5: 4象限テイストマトリクス ---------- */
+const QUADRANTS={
+ A:{label:"A. コクのある苦味",desc:"厚いボディと苦味。ミルクとも合わせやすい方向。"},
+ B:{label:"B. のどごしの良い苦味",desc:"軽やかでキレのある苦味。すっきり飲める方向。"},
+ C:{label:"C. コクのある酸味",desc:"果実味と厚みが両立する、ジューシーな方向。"},
+ D:{label:"D. のどごしの良い酸味",desc:"明るく軽やかな酸。華やかでクリーンな方向。"}
+};
+function safeScores(scores){
+  return [0,1,2,3,4].map(i=>{const v=Number(scores&&scores[i]);return isFinite(v)?Math.min(5,Math.max(1,v)):3;});
+}
+function matrixPoints(){
+  const pts=[];
+  D.origins.forEach(o=>pts.push({value:"origin:"+o.id,kind:"origin",name:o.name,scores:safeScores(o.scores),
+    feature:(o.notes||[]).join("・")+(o.desc?"｜"+o.desc:"")}));
+  store.beans.forEach(b=>pts.push({value:"bean:"+b.id,kind:beanTypeOf(b)==="シングル"?"bean-single":"bean-other",
+    name:b.name,scores:safeScores(b.scores),
+    feature:[b.roaster,b.origin,b.variety,b.process,beanTypeOf(b)].filter(Boolean).join("・")+(b.memo?"｜"+b.memo:"")}));
+  pts.forEach(p=>{
+    p.x=3-p.scores[3];            /* 左＝コク(5) … 右＝ライト(1) */
+    p.y=p.scores[2]-p.scores[0];  /* 上＝苦味 … 下＝酸味 */
+    p.quad=(p.y>=0?(p.x<0?"A":"B"):(p.x<0?"C":"D"));
+  });
+  /* 同座標の重なりを決定的にずらす */
+  const seen={};
+  pts.forEach(p=>{
+    const key=p.x+","+p.y, n=seen[key]||0; seen[key]=n+1;
+    if(n>0){
+      const ang=n*2.399963, r=0.16*Math.sqrt(n);
+      p.dx=Math.cos(ang)*r; p.dy=Math.sin(ang)*r*0.8;
+    }else{ p.dx=0; p.dy=0; }
+  });
+  return pts;
+}
+function matrixMatches(p){
+  const f=state.matrixFilter;
+  if(f==="all") return true;
+  if(f==="origin") return p.kind==="origin";
+  if(f==="bean") return p.kind!=="origin";
+  return p.quad===f;
+}
+function matrixSVG(pts){
+  const W=380,H=360,padL=44,padR=16,padT=30,padB=38;
+  const iw=W-padL-padR, ih=H-padT-padB;
+  const X=v=>padL+(v+2.35)/4.7*iw;
+  const Y=v=>padT+(4.45-v)/8.9*ih;
+  const cx=X(0), cy=Y(0);
+  let s=`<rect x="${padL}" y="${padT}" width="${cx-padL}" height="${cy-padT}" fill="rgba(59,35,20,.07)"/>`;
+  s+=`<rect x="${cx}" y="${padT}" width="${padL+iw-cx}" height="${cy-padT}" fill="rgba(180,83,9,.06)"/>`;
+  s+=`<rect x="${padL}" y="${cy}" width="${cx-padL}" height="${padT+ih-cy}" fill="rgba(53,92,125,.08)"/>`;
+  s+=`<rect x="${cx}" y="${cy}" width="${padL+iw-cx}" height="${padT+ih-cy}" fill="rgba(46,125,50,.07)"/>`;
+  /* 目盛りグリッド */
+  for(let gx=-2;gx<=2;gx++) s+=`<line x1="${X(gx)}" y1="${padT}" x2="${X(gx)}" y2="${padT+ih}" stroke="var(--line)" stroke-width="1" ${gx===0?'stroke-dasharray="none"':""}/>`;
+  for(let gy=-4;gy<=4;gy+=2) s+=`<line x1="${padL}" y1="${Y(gy)}" x2="${padL+iw}" y2="${Y(gy)}" stroke="var(--line)" stroke-width="1"/>`;
+  s+=`<line x1="${cx}" y1="${padT}" x2="${cx}" y2="${padT+ih}" stroke="var(--sub)" stroke-width="1.8"/>`;
+  s+=`<line x1="${padL}" y1="${cy}" x2="${padL+iw}" y2="${cy}" stroke="var(--sub)" stroke-width="1.8"/>`;
+  s+=`<rect x="${padL}" y="${padT}" width="${iw}" height="${ih}" fill="none" stroke="var(--line)" stroke-width="1.6"/>`;
+  /* 象限ラベル */
+  const ql=(q,x,y,anchor)=>`<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="13.5" font-weight="800" fill="var(--text)" opacity=".82">${QUADRANTS[q].label}</text>`;
+  s+=ql("A",padL+8,padT+20,"start")+ql("B",padL+iw-8,padT+20,"end")
+    +ql("C",padL+8,padT+ih-10,"start")+ql("D",padL+iw-8,padT+ih-10,"end");
+  /* 軸ラベル */
+  s+=`<text x="${cx}" y="18" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▲ 苦味</text>`;
+  s+=`<text x="${cx}" y="${H-8}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)">▼ 酸味</text>`;
+  s+=`<text x="14" y="${cy}" text-anchor="middle" font-size="14" font-weight="800" fill="var(--text)" transform="rotate(-90 14 ${cy})">コク</text>`;
+  s+=`<text x="${W-4}" y="${cy}" text-anchor="middle" font-size="13" font-weight="800" fill="var(--text)" transform="rotate(90 ${W-4} ${cy})">ライト</text>`;
+  /* 点 */
+  s+=pts.map(p=>{
+    const x=X(p.x+p.dx), y=Y(p.y+p.dy);
+    const sel=state.matrixSelected===p.value;
+    const dim=!matrixMatches(p);
+    let marker="";
+    if(p.kind==="origin") marker=`<circle cx="${x}" cy="${y}" r="7" fill="var(--amber2)" stroke="var(--card)" stroke-width="2"/>`;
+    else if(p.kind==="bean-single") marker=`<polygon points="${x},${y-9} ${x+8},${y} ${x},${y+9} ${x-8},${y}" fill="var(--blue)" stroke="var(--card)" stroke-width="2"/>`;
+    else marker=`<polygon points="${x},${y-9} ${x+8.5},${y+7} ${x-8.5},${y+7}" fill="var(--espresso)" stroke="var(--card)" stroke-width="2"/>`;
+    const labelAnchor=x>cx+70?"end":"start";
+    const lx=labelAnchor==="end"?x-11:x+11;
+    return `<g class="matrix-point ${dim?"dim":""} ${sel?"selected":""}" data-matrix-point="${esc(p.value)}" tabindex="0" role="button"
+      aria-label="${esc(p.name)}（${QUADRANTS[p.quad].label}）" aria-pressed="${sel}">
+      <circle class="hit" cx="${x}" cy="${y}" r="17" fill="transparent"/>
+      ${sel?`<circle cx="${x}" cy="${y}" r="13.5" fill="none" stroke="var(--amber)" stroke-width="2.6"/>`:""}
+      ${marker}
+      <text x="${lx}" y="${y+4}" text-anchor="${labelAnchor}" font-size="11.5" font-weight="${sel?"800":"600"}" fill="var(--text)" class="matrix-label">${esc(p.name)}</text>
+    </g>`;
+  }).join("");
+  return `<div class="svg-wrap"><svg class="matrix-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="4象限テイストマトリクス（縦軸：苦味と酸味、横軸：コクとライト）">${s}</svg></div>`;
+}
+function matrixSectionHTML(){
+  const pts=matrixPoints();
+  const sel=pts.find(p=>p.value===state.matrixSelected)||null;
+  const filters=[["all","すべて"],["origin","内蔵産地"],["bean","マイ豆のみ"],["A","A"],["B","B"],["C","C"],["D","D"]];
+  const counts={A:0,B:0,C:0,D:0}; pts.forEach(p=>counts[p.quad]++);
+  return `<section class="card">
+    <h2>4象限テイストマトリクス</h2>
+    <p class="muted" style="margin:0 0 8px">5軸スコアから自動配置（縦＝苦味−酸味、横＝コクの逆）。点をタップすると詳細とレーダー比較へのセットができます。</p>
+    <div class="chip-row" aria-label="マトリクスフィルター">${filters.map(([id,label])=>
+      `<button type="button" class="chip" data-matrix-filter="${id}" aria-pressed="${state.matrixFilter===id}">${label}${"ABCD".includes(id)?"（"+counts[id]+"）":""}</button>`).join("")}</div>
+    ${matrixSVG(pts)}
+    <div class="legend" aria-label="マーカー凡例">
+      <span><span class="marker-glyph origin">●</span> 内蔵産地</span>
+      <span><span class="marker-glyph single">◆</span> マイ豆（シングル）</span>
+      <span><span class="marker-glyph other">▲</span> マイ豆（ブレンド・デカフェ）</span>
+    </div>
+    <div class="quad-legend">${Object.entries(QUADRANTS).map(([q,v])=>
+      `<div><b>${v.label}</b><span class="muted"> ${v.desc}</span></div>`).join("")}</div>
+    ${sel?`<div class="matrix-detail" id="matrixDetail">
+      <h3>${esc(sel.name)} <span class="badge">${QUADRANTS[sel.quad].label}</span>
+        <span class="badge">${sel.kind==="origin"?"内蔵産地":sel.kind==="bean-single"?"マイ豆・シングル":"マイ豆・ブレンド／デカフェ"}</span></h3>
+      ${sel.feature?`<p style="margin:0 0 8px">${esc(sel.feature)}</p>`:""}
+      ${bars(sel.scores,D.axes)}
+      <div class="btn-row">
+        <button type="button" class="btn primary" data-matrix-set="A">レーダー比較Aにセット</button>
+        <button type="button" class="btn" data-matrix-set="B">レーダー比較Bにセット</button>
+      </div>
+    </div>`:`<p class="muted">点（産地・マイ豆）をタップすると、ここにミニ詳細が表示されます。</p>`}
+  </section>`;
+}
 function renderChart(){
   const opts=chartOptions();
   const A=chartPick(state.chartA), B=chartPick(state.chartB);
-  const roast=D.roasts[state.roastIdx];
   const selectHTML=(id,val)=>`<select id="${id}">${opts.map(o=>
     `<option value="${esc(o.value)}" ${o.value===val?"selected":""}>${esc(o.label)}</option>`).join("")}</select>`;
-  return `<h1>CHART｜フレーバー＆焙煎</h1>
-  <p class="lead">5軸レーダーチャートで2銘柄を比較。産地データとマイ豆の両方から選べます。</p>
-  <div class="two-col">
-  <section class="card">
+  const subtabs=`<div class="subtabs" role="tablist" aria-label="CHART表示切替">
+      ${[["radar","レーダー比較"],["matrix","4象限マトリクス"],["roast","焙煎度ラボ"]].map(([id,label])=>
+        `<button type="button" data-chart-sub="${id}" aria-pressed="${state.chartSub===id}">${label}</button>`).join("")}
+    </div>`;
+  let body="";
+  if(state.chartSub==="matrix"){
+    body=matrixSectionHTML();
+  }else if(state.chartSub==="roast"){
+    body=`<section class="card">
+    <h2>焙煎度スライダー</h2>
+    <div id="roastDynamic">${roastDynamicHTML(state.roastIdx)}</div>
+    <input type="range" id="roastRange" min="0" max="7" step="1" value="${state.roastIdx}" aria-label="焙煎度">
+    <div class="roast-ticks" aria-hidden="true">
+      ${D.roasts.map((r,i)=>`<span class="${i===state.roastIdx?"on":""}">${esc(r.name)}</span>`).join("")}</div>
+  </section>`;
+  }else{
+    body=`<section class="card">
     <div class="grid2">
       <label class="field"><span>対象A（実線・アンバー）</span>${selectHTML("chartA",A.value)}</label>
       <label class="field"><span>対象B（破線・ブルー）</span>${selectHTML("chartB",B.value)}</label>
@@ -687,15 +964,11 @@ function renderChart(){
         <td>${A.scores[i]}</td><td>${B.scores[i]}</td>
         <td>${A.scores[i]-B.scores[i]>0?"+":""}${A.scores[i]-B.scores[i]}</td></tr>`).join("")}
     </table>
-  </section>
-  <section class="card">
-    <h2>焙煎度スライダー</h2>
-    <div id="roastDynamic">${roastDynamicHTML(state.roastIdx)}</div>
-    <input type="range" id="roastRange" min="0" max="7" step="1" value="${state.roastIdx}" aria-label="焙煎度">
-    <div class="roast-ticks" aria-hidden="true">
-      ${D.roasts.map((r,i)=>`<span class="${i===state.roastIdx?"on":""}">${esc(r.name)}</span>`).join("")}</div>
-  </section>
-  </div>`;
+  </section>`;
+  }
+  return `<h1>CHART｜フレーバー＆焙煎</h1>
+  <p class="lead">レーダー比較・4象限マトリクス・焙煎度ラボ。産地データとマイ豆の両方を使えます。</p>
+  ${subtabs}${body}`;
 }
 function roastDynamicHTML(idx){
   const roast=D.roasts[idx];
@@ -735,6 +1008,26 @@ function bioMetricHTML(idx){
   </div>`;
 }
 function bindChart(){
+  $$("[data-chart-sub]").forEach(btn=>btn.addEventListener("click",()=>{
+    state.chartSub=btn.dataset.chartSub; window.scrollTo(0,0); render();
+  }));
+  $$("[data-matrix-filter]").forEach(btn=>btn.addEventListener("click",()=>{
+    state.matrixFilter=btn.dataset.matrixFilter; render();
+  }));
+  $$("[data-matrix-point]").forEach(el=>{
+    const pick=()=>{ state.matrixSelected=el.dataset.matrixPoint; render();
+      scrollIntoViewIfNeeded($("#matrixDetail")); };
+    el.addEventListener("click",pick);
+    el.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(); } });
+  });
+  $$("[data-matrix-set]").forEach(btn=>btn.addEventListener("click",()=>{
+    if(!state.matrixSelected) return;
+    const p=matrixPoints().find(x=>x.value===state.matrixSelected);
+    if(btn.dataset.matrixSet==="A") state.chartA=state.matrixSelected;
+    else state.chartB=state.matrixSelected;
+    state.chartSub="radar"; window.scrollTo(0,0); render();
+    toast(`「${p?p.name:""}」をレーダー比較${btn.dataset.matrixSet}にセットしました`);
+  }));
   const a=$("#chartA"),b=$("#chartB"),r=$("#roastRange");
   if(a) a.addEventListener("change",()=>{state.chartA=a.value;render();});
   if(b) b.addEventListener("change",()=>{state.chartB=b.value;render();});

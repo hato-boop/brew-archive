@@ -274,3 +274,58 @@ html[data-theme="dark"]{--robusta:#C98A4B;--rare:#8FB4D9}
   .status-grid{grid-template-columns:repeat(3,1fr);gap:6px}
   .status-box b{font-size:15px}
 }
+
+/* phase 5 matrix / cherry / spec card */
+.matrix-point{cursor:pointer}
+.matrix-point.dim{opacity:.16}
+.matrix-point .matrix-label{paint-order:stroke;stroke:var(--card);stroke-width:3.5px;stroke-linejoin:round}
+.marker-glyph{font-size:15px}
+.marker-glyph.origin{color:var(--amber2)}
+.marker-glyph.single{color:var(--blue)}
+.marker-glyph.other{color:var(--espresso)}
+.quad-legend{display:grid;gap:3px;font-size:13px;margin:8px 0 12px}
+.matrix-detail{border:1.5px solid var(--amber);border-radius:12px;padding:13px 14px;margin-top:12px;background:var(--soft)}
+.cherry-proc-note{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-bottom:8px}
+.cherry-proc-note .badge{flex:0 0 auto;margin-top:2px}
+.cherry-layer{cursor:pointer}
+.cherry-layer-detail{border:1.5px solid var(--line);border-radius:12px;padding:13px 14px;background:var(--soft)}
+.process-card{cursor:pointer}
+.process-card.selected{border-color:var(--amber);box-shadow:inset 4px 0 0 var(--amber)}
+.spec-card{padding:14px}
+.spec-grid{display:grid;grid-template-columns:128px 1fr;gap:6px 14px;align-items:start}
+.spec-left{text-align:center}
+.mini-radar{width:128px;max-width:100%;height:auto;display:block;margin:0 auto}
+.spec-scores{font-family:var(--mono);font-size:11px;color:var(--sub);letter-spacing:.02em}
+.spec-center{min-width:0}
+.spec-center h3{font-size:17px}
+.spec-right{grid-column:1/-1;border-top:1px solid var(--line);padding-top:10px;
+  display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center}
+.bean-type-badge{letter-spacing:.1em}
+.bean-type-badge.type-single{border-color:var(--amber);color:var(--amber)}
+.bean-type-badge.type-blend{border:2px dashed var(--blue);color:var(--blue)}
+.bean-type-badge.type-decaf{border:3px double var(--rare);color:var(--rare)}
+.roast-meter{min-width:0}
+.roast-pointer-row,.roast-cells{display:grid;grid-template-columns:repeat(8,1fr);gap:3px}
+.roast-pointer{text-align:center;font-size:13px;line-height:1;color:var(--amber);height:15px}
+.roast-cell{height:20px;border:1.5px solid rgba(30,20,10,.45);border-radius:4px}
+.roast-cell.on{outline:2.5px solid var(--amber);outline-offset:1.5px}
+.roast-meter-label{display:flex;justify-content:space-between;gap:8px;font-family:var(--mono);
+  font-size:11.5px;color:var(--sub);margin-top:5px}
+.roast-meter-label b{color:var(--text);font-size:13px}
+.bean-cost{font-family:var(--mono);font-size:15px;line-height:1.55;text-align:right;white-space:nowrap}
+.bean-cost .cost-cup{font-weight:800;color:var(--amber)}
+.bean-cost .cost-sub{font-size:11px}
+@media (min-width:700px){
+  .spec-grid{grid-template-columns:150px 1fr 210px;gap:8px 18px}
+  .mini-radar{width:150px}
+  .spec-right{grid-column:auto;border-top:0;border-left:1px solid var(--line);
+    padding:2px 0 2px 16px;display:block}
+  .bean-cost{text-align:left;margin-top:12px}
+  .quad-legend{grid-template-columns:1fr 1fr}
+}
+@media (max-width:400px){
+  .spec-grid{grid-template-columns:112px 1fr;gap:4px 10px}
+  .mini-radar{width:112px}
+  .spec-right{grid-template-columns:1fr;gap:8px}
+  .bean-cost{text-align:left}
+}
